@@ -29,4 +29,12 @@ assert.equal(canAppend({ operations:20000,bodyBytes:0,rows:20000 },[first],new M
 assert.equal(canAppend({ operations:19999,bodyBytes:0,rows:19999 },[first,child],new Map()),false);
 assert.equal(canAppend({ operations:1,bodyBytes:0,rows:25000 },[first],new Map()),false);
 assert.equal((await verifyRows([first,child],body.libraryId,workspaceId)).size,2,'overshoot does not disable reading');
+const bodyBytes = new TextEncoder().encode(first[2]).length;
+const byteLimit = 10 * 1024 * 1024;
+assert.equal(canAppend({ operations: 0, bodyBytes: byteLimit - bodyBytes, rows: 0 }, [first], new Map()), true);
+assert.equal(canAppend({ operations: 0, bodyBytes: byteLimit - bodyBytes + 1, rows: 0 }, [first], new Map()), false);
+assert.equal(canAppend({ operations: 1, bodyBytes: byteLimit, rows: 1 }, [first], new Map([[first[0], first]])), false);
+const existing = new Map([[first[0], first]]);
+assert.equal(canAppend({ operations: 1, bodyBytes, rows: 24999 }, [first], existing), true);
+assert.equal(canAppend({ operations: 1, bodyBytes, rows: 24999 }, [first, first], existing), false);
 console.log('PASS: shared JS/C# canonical vectors, body hashing, closure, duplicate/corruption handling and capacity admission.');
