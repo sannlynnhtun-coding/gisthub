@@ -5,7 +5,7 @@
 <h1>Google Sheets transport gate</h1>
 <p>This standalone test creates one disposable private spreadsheet. It does not open your application database. Use the same Google account in two isolated browser profiles. Credentials remain in page memory. Do not use a real sync file.</p>
 <fieldset><legend>Profile role</legend><select id="role"><option value="a">A — create disposable file</option><option value="b">B — join A's file</option></select>
-<button id="connect" disabled>Authorize and join test</button><button id="run" disabled>Run 100 rounds</button></fieldset>
+<button id="connect" disabled>Authorize and join test</button><button id="run" disabled>Run 100 rounds</button><button id="remaining" disabled>Run remaining T007 tests</button></fieldset>
 <p id="status" role="status" aria-live="polite">Loading public configuration…</p><pre id="output"></pre>
 <script type="module">
 import { canonicalize,sha256,envelope,verifyRows,canAppend } from '/protocol.mjs';
@@ -89,10 +89,93 @@ connect.onclick=()=>{
         }
         await control('/join',{role,spreadsheetId:fileId,accountHash});await read();
         output.textContent='Disposable spreadsheet: https://docs.google.com/spreadsheets/d/'+fileId+'\nRole '+role.toUpperCase()+' ready. Keep this page open.';
-        run.disabled=false;status.textContent='Connected. Click Run in BOTH profiles.';
+        run.disabled=false;document.querySelector('#remaining').disabled=role!=='a';status.textContent='Connected. Click Run in BOTH profiles.';
       } catch(error){connect.disabled=false;roleInput.disabled=false;fail(error);}
     }});
   client.requestAccessToken({prompt:'consent'});
+};
+const remaining=document.querySelector('#remaining');
+remaining.onclick=async()=>{
+  remaining.disabled=true;
+  run.disabled=true;
+  try {
+    if((await read()).size!==0) throw new Error('Use a fresh disposable spreadsheet for the remaining tests.');
+    const url=sheets('/values/'+encodeURIComponent('Operations!A:C')+':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS');
+    const fixtureWrite=rows=>google(url,'POST',{values:rows});
+    const readSnapshot=async()=>{
+      const map=await read();
+      return {map, usage:{operations:map.size, rows:physicalRows,
+        bodyBytes:[...map.values()].reduce((total,row)=>total+new TextEncoder().encode(row[2]).length,0)}};
+    };
+    const require=(condition,message)=>{if(!condition)throw new Error(message);};
+    async function admit(rows,snapshot,dispatch) {
+      require(canAppend(snapshot.usage,rows,snapshot.map),'Upload capacity reached.');
+      const parents=new Set(snapshot.map.keys());
+      for(const row of rows) {
+        for(const parent of JSON.parse(row[2]).parentIds) require(parents.has(parent),'Dependency not verified.');
+        parents.add(row[0]);
+      }
+      if(dispatch) await dispatch(rows);
+    }
+    const checkRows=(map,rows)=>rows.every(row=>map.get(row[0])?.[1]===row[1]);
+    for(const mode of ['before-request','after-headers']) {
+      let parent;
+      for(let index=0;index<3;index++) {
+        const first=await makeOperation(index*2,parent?[parent[0]]:[]);
+        const second=await makeOperation(index*2+1,[first[0]]);
+        const batch=[first,second], before=await readSnapshot();
+        const dependent=await makeOperation(index*2+2,[second[0]]);
+        let dependencyBlocked=false;
+        try {await admit([dependent],before);} catch(error) {dependencyBlocked=error.message==='Dependency not verified.';}
+        require(dependencyBlocked,'Unverified dependency was admitted.');
+        await admit(batch,before,async rows=>{
+          const controller=new AbortController();
+          if(mode==='before-request') controller.abort();
+          try {
+            const response=await fetch(url,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+              body:JSON.stringify({values:rows}),signal:controller.signal});
+            require(response.ok,'Interrupted append returned HTTP '+response.status);
+            controller.abort();
+            // Discard the successful acknowledgement body and reconcile from the journal.
+          } catch(error) {
+            if(mode!=='before-request'||error.name!=='AbortError') throw error;
+          }
+        });
+        const uncertain=await readSnapshot();
+        require(checkRows(uncertain.map,batch)===(mode==='after-headers'),'Unexpected interrupted append outcome.');
+        await admit(batch,uncertain,fixtureWrite);
+        const verified=await readSnapshot();
+        require(checkRows(verified.map,batch),'Interrupted batch failed read-back.');
+        parent=second;
+        status.textContent='Verified interrupted batch '+(index+1)+'/3 ('+mode+').';
+      }
+    }
+    output.textContent+='\nPASS: six batch interruption cases; closed journal, verified dependencies, and immutable retries.';
+    status.textContent='Seeding disposable capacity fixture…';
+    // Use duplicates to reach the physical-row limit without reaching the body or operation limit.
+    const seed=await readSnapshot();
+    const duplicate=seed.map.values().next().value;
+    let remainingRows=24999-seed.usage.rows;
+    while(remainingRows>0) {
+      const count=Math.min(remainingRows,1000);
+      await fixtureWrite(Array(count).fill(duplicate));
+      remainingRows-=count;
+    }
+    const left=await makeOperation(100,[]),right=await makeOperation(101,[]);
+    // Complete both independent admission reads before either writer sends its append.
+    const [a,b]=await Promise.all([readSnapshot(),readSnapshot()]);
+    require(a.usage.rows===24999&&b.usage.rows===24999,'Fixture did not reach 24,999 physical rows.');
+    require(!canAppend(a.usage,[left,right],a.map),'Over-limit batch was admitted.');
+    status.textContent='Sending both independently admitted appends…';
+    await Promise.all([admit([left],a,fixtureWrite),admit([right],b,fixtureWrite)]);
+    const after=await readSnapshot();
+    require(after.usage.rows===25001&&checkRows(after.map,[left,right]),'Overshoot did not preserve both operations.');
+    require(!canAppend(after.usage,[left],after.map),'Post-limit retry was admitted.');
+    const next=await makeOperation(102,[left[0]]);
+    require(!canAppend(after.usage,[next],after.map),'Post-limit write was admitted.');
+    output.textContent+='\nPASS: 24,999 → 25,001 physical rows, both writes verified; subsequent writes and retries blocked.';
+    status.textContent='PASS: both remaining live scenarios completed.';
+  } catch(error) {fail(error);}
 };
 run.onclick=async()=>{
   run.disabled=true;
