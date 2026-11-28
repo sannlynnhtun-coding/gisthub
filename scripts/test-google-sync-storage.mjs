@@ -1,0 +1,218 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+
+const fixture = JSON.parse(await readFile(new URL('../GistHub.RegressionTests/Fixtures/GoogleSheetsSync/legacy-v4.json', import.meta.url)));
+const browser = process.env.GOOGLE_SYNC_TEST_BROWSER ?? [
+  'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
+].find(existsSync);
+assert(browser, 'Set GOOGLE_SYNC_TEST_BROWSER to a Chromium executable.');
+
+async function checkStorage(fixture, name) {
+  const checks = [];
+  function check(condition, message) {
+    if (!condition) throw new Error(message);
+  }
+  const equal = (actual, expected, message) => check(JSON.stringify(actual) === JSON.stringify(expected), message);
+  function result(request) {
+    return new Promise((resolve, reject) => {
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+  }
+  function done(transaction) {
+    return new Promise((resolve, reject) => {
+      transaction.oncomplete = resolve;
+      transaction.onabort = () => reject(transaction.error ?? new Error('Transaction aborted'));
+    });
+  }
+  function open(factory, version, upgrade) {
+    const request = factory.open(name, version);
+    if (upgrade) request.onupgradeneeded = () => upgrade(request.result, request.transaction);
+    return request;
+  }
+  const legacyKeys = { profiles: 'id', gists: 'storageKey', groups: 'id' };
+  const syncKeys = {
+    scopedMetadata: ['libraryId', 'entityId'],
+    syncConnections: 'connectionId',
+    syncOutbox: ['connectionId', 'opId'],
+    syncJournal: ['workspaceId', 'libraryId', 'opId'],
+    syncConflicts: ['workspaceId', 'libraryId', 'field'],
+    syncImports: ['connectionId', 'previewDigest']
+  };
+
+  const legacy = await result(open(indexedDB, fixture.databaseVersion, db => {
+    for (const [name, keyPath] of Object.entries(legacyKeys)) {
+      const store = db.createObjectStore(name, { keyPath });
+      for (const entry of fixture[name]) store.put(entry);
+    }
+  }));
+  const frame = document.createElement('iframe');
+  const loaded = new Promise(resolve => { frame.onload = resolve; });
+  frame.src = '/peer';
+  document.body.append(frame);
+  await loaded;
+  const peerFactory = frame.contentWindow.indexedDB;
+
+  const abortedUpgrade = open(peerFactory, 5, (db, transaction) => {
+    db.createObjectStore('rolledBack');
+    transaction.objectStore('profiles').clear();
+    transaction.abort();
+  });
+  let wasBlocked = false;
+  abortedUpgrade.onblocked = () => { wasBlocked = true; legacy.close(); };
+  try {
+    await result(abortedUpgrade);
+    throw new Error('Upgrade unexpectedly succeeded');
+  } catch (error) {
+    check(error.name === 'AbortError' && wasBlocked, 'Upgrade did not block and roll back');
+  }
+  const reopenedLegacy = await result(open(indexedDB, 4));
+  check(!reopenedLegacy.objectStoreNames.contains('rolledBack'), 'Aborted schema change survived');
+  equal(await result(reopenedLegacy.transaction('profiles').objectStore('profiles').getAll()), fixture.profiles, 'Aborted upgrade changed legacy profiles');
+  reopenedLegacy.close();
+
+  // A reference upgrade in this disposable database defines the fixture contract for T009.
+  const primary = await result(open(indexedDB, 5, db => {
+    for (const [name, keyPath] of Object.entries(syncKeys)) db.createObjectStore(name, { keyPath });
+  }));
+  for (const name of Object.keys(legacyKeys)) {
+    const rows = await result(primary.transaction(name).objectStore(name).getAll());
+    equal(rows, [...fixture[name]].sort((a, b) => a[legacyKeys[name]] < b[legacyKeys[name]] ? -1 : 1), 'Copied '+name+' changed during upgrade');
+  }
+  equal(await result(primary.transaction('scopedMetadata').objectStore('scopedMetadata').getAll()), [], 'Upgrade inferred ownership for legacy groups');
+  checks.push('blocked-upgrade recovery, upgrade rollback and preservation of copied profiles, gist bodies and groups');
+
+  const aliasToLibrary = new Map([['alice', '9007199254740993'], ['bob', '9007199254740994']]);
+  const scoped = fixture.gists.map(gist => ({
+    libraryId: aliasToLibrary.get(gist.cacheOwnerUsername.trim().toLowerCase()),
+    entityId: gist.id,
+    bookmarked: gist.isBookmarked
+  }));
+  check(scoped.every(row => row.libraryId), 'An authenticated numeric mapping was missing');
+  const mapping = primary.transaction('scopedMetadata', 'readwrite');
+  const mapped = done(mapping);
+  for (const row of scoped) mapping.objectStore('scopedMetadata').put(row);
+  await mapped;
+  const get = (db, store, key) => result(db.transaction(store).objectStore(store).get(key));
+  const [alice, bob] = scoped.map(row => row.libraryId);
+  equal((await get(primary, 'scopedMetadata', [alice, 'shared'])).bookmarked, true, 'Alice metadata was overwritten');
+  equal((await get(primary, 'scopedMetadata', [bob, 'shared'])).bookmarked, false, 'Bob metadata was overwritten');
+  checks.push('numeric library mapping preserves same-gist isolation');
+
+  const original = { connectionId: 'origin', libraryId: alice, workspaceId: 'workspace-a', disconnected: true };
+  const replacement = { connectionId: 'replacement', libraryId: alice, workspaceId: 'workspace-b', disconnected: false };
+  const item = fixture.expected.metadataOnlyReference;
+  const peer = await result(open(peerFactory, 5));
+  function edit(db, opId, abort = false) {
+    const transaction = db.transaction(['scopedMetadata', 'syncConnections', 'syncOutbox', 'syncJournal'], 'readwrite');
+    const completed = done(transaction);
+    const metadata = transaction.objectStore('scopedMetadata');
+    const request = metadata.get([alice, item]);
+    request.onsuccess = () => {
+      const count = (request.result?.count ?? 0) + 1;
+      const operation = { ...original, opId, entityId: item, count };
+      metadata.put({ libraryId: alice, entityId: item, count });
+      transaction.objectStore('syncConnections').put(original);
+      transaction.objectStore('syncOutbox').put(operation);
+      transaction.objectStore('syncJournal').put(operation);
+      if (abort) transaction.abort();
+    };
+    return completed;
+  }
+  try {
+    await edit(primary, 'abort', true);
+    throw new Error('Fault injection did not abort');
+  } catch (error) {
+    check(error.message === 'Transaction aborted', 'Unexpected rollback error');
+  }
+  for (const [store, key] of [
+    ['scopedMetadata', [alice, item]], ['syncConnections', 'origin'],
+    ['syncOutbox', ['origin', 'abort']], ['syncJournal', ['workspace-a', alice, 'abort']]
+  ]) equal(await get(peer, store, key), undefined, 'Uncommitted data survived in '+store);
+  await Promise.all([edit(primary, 'local-1'), edit(peer, 'local-2')]);
+  equal((await get(primary, 'scopedMetadata', [alice, item])).count, 2, 'Cross-context edit lost an update');
+
+  const incoming = primary.transaction(['scopedMetadata', 'syncConnections', 'syncJournal'], 'readwrite');
+  const replayed = done(incoming);
+  incoming.objectStore('syncConnections').put(replacement);
+  incoming.objectStore('syncJournal').put({ ...replacement, opId: 'remote', entityId: item, count: 3 });
+  incoming.objectStore('scopedMetadata').put({ libraryId: alice, entityId: item, count: 3 });
+  await replayed;
+  primary.close();
+  peer.close();
+  frame.remove();
+
+  // Reopen through a new browsing context and verify committed and rolled-back data.
+  const reloadFrame = document.createElement('iframe');
+  const reloaded = new Promise(resolve => { reloadFrame.onload = resolve; });
+  reloadFrame.src = '/peer';
+  document.body.append(reloadFrame);
+  await reloaded;
+  const recovered = await result(open(reloadFrame.contentWindow.indexedDB, 5));
+  equal((await get(recovered, 'scopedMetadata', [alice, item])).count, 3, 'Committed replay did not survive reopening');
+  const pending = await result(recovered.transaction('syncOutbox').objectStore('syncOutbox').getAll());
+  equal(pending.map(row => [row.connectionId, row.workspaceId, row.opId, row.count]),
+    [['origin', 'workspace-a', 'local-1', 1], ['origin', 'workspace-a', 'local-2', 2]], 'Outbox echoed replay or moved original writes');
+  equal((await get(recovered, 'syncJournal', ['workspace-b', alice, 'remote'])).count, 3, 'Scoped replay journal was lost');
+  recovered.close();
+  reloadFrame.remove();
+  checks.push('atomic rollback, cross-context serialization, reopen recovery, no replay echo and disconnected-origin retention');
+  return checks;
+}
+
+const temp = await mkdtemp(path.join(os.tmpdir(), 'gisthub-storage-fixture-'));
+const database = 'T008-fixture-' + crypto.randomUUID();
+let finish;
+let fail;
+const completion = new Promise((resolve, reject) => { finish = resolve; fail = reject; });
+const server = http.createServer(async (request, response) => {
+  if (request.method === 'POST' && request.url === '/result') {
+    try {
+      let body = '';
+      for await (const chunk of request) body += chunk;
+      const report = JSON.parse(body);
+      response.end('Recorded');
+      if (report.error) fail(new Error(report.error));
+      else finish(report.checks);
+    } catch (error) { fail(error); }
+    return;
+  }
+  response.setHeader('Content-Type', 'text/html; charset=utf-8');
+  if (request.url === '/peer') return response.end('<title>Fixture peer</title>');
+  response.end(`<!doctype html><body><script type="module">
+    try {
+      const checks = await (${checkStorage})(${JSON.stringify(fixture).replaceAll('<', '\\u003c')}, ${JSON.stringify(database)});
+      await fetch('/result', { method: 'POST', body: JSON.stringify({ checks }) });
+    } catch (error) {
+      await fetch('/result', { method: 'POST', body: JSON.stringify({ error: error.stack }) });
+    }
+  </script></body>`);
+});
+let child;
+let timeout;
+try {
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  child = spawn(browser, ['--headless=new', '--no-first-run', '--disable-background-networking',
+    '--user-data-dir='+temp, 'http://127.0.0.1:'+server.address().port], { stdio: 'ignore', windowsHide: true });
+  child.once('error', fail);
+  child.once('exit', code => fail(new Error('Chromium exited before the fixture completed: '+code)));
+  timeout = setTimeout(() => fail(new Error('Timed out waiting for storage fixture results')), 30000);
+  for (const check of await completion) console.log('PASS: '+check);
+  console.log('Reference fixture only. T009/T010 must run equivalent checks through the app implementation.');
+} finally {
+  clearTimeout(timeout);
+  if (child && child.exitCode === null && child.pid) {
+    const exited = new Promise(resolve => child.once('exit', resolve));
+    child.kill();
+    await exited;
+  }
+  server.closeAllConnections();
+  server.close();
+  await rm(temp, { recursive: true, force: true, maxRetries: 6, retryDelay: 250 });
+}
