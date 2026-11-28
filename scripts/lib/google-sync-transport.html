@@ -3,7 +3,7 @@
 <title>GistHub disposable transport proof</title>
 <style>body{font:16px system-ui;max-width:850px;margin:2rem auto;padding:1rem}button,select{padding-block:.65rem;padding-inline:1rem;margin:.5rem}pre{white-space:pre-wrap;overflow-wrap:anywhere}fieldset{padding-block:1rem}</style>
 <h1>Google Sheets transport gate</h1>
-<p>This standalone test creates one disposable private spreadsheet. It does not open your application database. Use the same Google account in two isolated browser profiles. Credentials remain in page memory. Do not use a real sync file.</p>
+<p>This standalone test creates one disposable private spreadsheet. It does not open your application database. Use the same Google account in two isolated browser profiles. The optional drop relay forwards the access token to Google from loopback memory for one request. Do not use a real sync file.</p>
 <fieldset><legend>Profile role</legend><select id="role"><option value="a">A — create disposable file</option><option value="b">B — join A's file</option></select>
 <button id="connect" disabled>Authorize and join test</button><button id="run" disabled>Run 100 rounds</button><button id="remaining" disabled>Run remaining T007 tests</button></fieldset>
 <p id="status" role="status" aria-live="polite">Loading public configuration…</p><pre id="output"></pre>
@@ -89,7 +89,7 @@ connect.onclick=()=>{
         }
         await control('/join',{role,spreadsheetId:fileId,accountHash});await read();
         output.textContent='Disposable spreadsheet: https://docs.google.com/spreadsheets/d/'+fileId+'\nRole '+role.toUpperCase()+' ready. Keep this page open.';
-        run.disabled=false;document.querySelector('#remaining').disabled=role!=='a';status.textContent='Connected. Click Run in BOTH profiles.';
+        run.disabled=config.dropRelayEnabled;document.querySelector('#remaining').disabled=role!=='a';status.textContent='Connected. Click Run in BOTH profiles.';
       } catch(error){connect.disabled=false;roleInput.disabled=false;fail(error);}
     }});
   client.requestAccessToken({prompt:'consent'});
@@ -118,7 +118,8 @@ remaining.onclick=async()=>{
       if(dispatch) await dispatch(rows);
     }
     const checkRows=(map,rows)=>rows.every(row=>map.get(row[0])?.[1]===row[1]);
-    for(const mode of ['before-request','after-headers']) {
+    const modes=config.dropRelayEnabled?['drop-before-headers']:['before-request','after-headers'];
+    for(const mode of modes) {
       let parent;
       for(let index=0;index<3;index++) {
         const first=await makeOperation(index*2,parent?[parent[0]]:[]);
@@ -129,6 +130,18 @@ remaining.onclick=async()=>{
         try {await admit([dependent],before);} catch(error) {dependencyBlocked=error.message==='Dependency not verified.';}
         require(dependencyBlocked,'Unverified dependency was admitted.');
         await admit(batch,before,async rows=>{
+          if(mode==='drop-before-headers') {
+            let response;
+            try {
+              response=await fetch('/drop-append',{method:'POST',
+                headers:{Authorization:'Bearer '+token,'Content-Type':'application/json','X-Harness-Key':key},
+                body:JSON.stringify({values:rows})});
+            } catch(error) {
+              if(error instanceof TypeError) return;
+              throw error;
+            }
+            throw new Error('Expected a dropped connection before headers. HTTP '+response.status);
+          }
           const controller=new AbortController();
           if(mode==='before-request') controller.abort();
           try {
@@ -142,13 +155,18 @@ remaining.onclick=async()=>{
           }
         });
         const uncertain=await readSnapshot();
-        require(checkRows(uncertain.map,batch)===(mode==='after-headers'),'Unexpected interrupted append outcome.');
+        require(checkRows(uncertain.map,batch)===(mode!=='before-request'),'Unexpected interrupted append outcome.');
         await admit(batch,uncertain,fixtureWrite);
         const verified=await readSnapshot();
         require(checkRows(verified.map,batch),'Interrupted batch failed read-back.');
         parent=second;
         status.textContent='Verified interrupted batch '+(index+1)+'/3 ('+mode+').';
       }
+    }
+    if(config.dropRelayEnabled) {
+      output.textContent+='\nPASS: three live batches reached Google, the browser received no headers, and read-back plus immutable retry verified each closed prefix.';
+      status.textContent='PASS: live connection drop before response headers.';
+      return;
     }
     output.textContent+='\nPASS: six batch interruption cases; closed journal, verified dependencies, and immutable retries.';
     status.textContent='Seeding disposable capacity fixture…';

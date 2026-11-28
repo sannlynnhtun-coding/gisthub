@@ -3,10 +3,11 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
+const dropRelayEnabled = process.env.GOOGLE_SYNC_TEST_DROP_RELAY === '1';
 const clientId = process.env.GOOGLE_SYNC_TEST_CLIENT_ID ?? '';
 const port = Number(process.env.GOOGLE_SYNC_TEST_PORT ?? '5190');
 if (!clientId.endsWith('.apps.googleusercontent.com') || !Number.isInteger(port) || port < 1024 || port > 65535) {
-  console.error('Live gate NOT RUN. Set GOOGLE_SYNC_TEST_CLIENT_ID to a Web OAuth client ID; allow http://localhost:5190 as a JavaScript origin. No token or secret is accepted by this process.');
+  console.error('Live gate NOT RUN. Set GOOGLE_SYNC_TEST_CLIENT_ID to a Web OAuth client ID; allow http://localhost:5190 as a JavaScript origin. No client secret is needed.');
   process.exit(2);
 }
 const state = { workspaceId:crypto.randomUUID(), libraryId:'9007199254740993', spreadsheetId:null,
@@ -29,12 +30,31 @@ const server = http.createServer(async (req,res) => {
       return res.end((await readFile(file,'utf8')).replaceAll('__SESSION_KEY__',sessionKey));
     }
     if (req.headers['x-harness-key'] !== sessionKey) return finish(res,403,{error:'Invalid harness session.'});
-    if (req.method === 'GET' && url.pathname === '/state') return finish(res,200,{...state,clientId});
+    if (req.method === 'GET' && url.pathname === '/state') return finish(res,200,{...state,clientId,dropRelayEnabled});
     if (req.method !== 'POST' || req.headers.origin !== `http://localhost:${port}`) return finish(res,403,{error:'Invalid request origin.'});
     let bytes=0, body='';
     for await (const chunk of req) { bytes+=chunk.length; if(bytes>8192) throw new Error('Oversized harness message.'); body+=chunk; }
     const input=JSON.parse(body);
-    // Only control/status metadata crosses this local endpoint, never a Google access token.
+    if (url.pathname === '/drop-append' && dropRelayEnabled) {
+      const authorization = req.headers.authorization;
+      if (!state.spreadsheetId || !/^Bearer [\w.~/+-]+={0,2}$/.test(authorization ?? '')
+        || !Array.isArray(input.values) || input.values.length !== 2
+        || input.values.some(row => !Array.isArray(row) || row.length !== 3 || row.some(cell => typeof cell !== 'string'))) {
+        return finish(res,400,{error:'Invalid disposable append request.'});
+      }
+      const range = encodeURIComponent('Operations!A:C');
+      const target = 'https://sheets.googleapis.com/v4/spreadsheets/'+state.spreadsheetId+'/values/'+range
+        + ':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS';
+      const upstream = await fetch(target,{method:'POST',
+        headers:{Authorization:authorization,'Content-Type':'application/json'},
+        body:JSON.stringify({values:input.values}),redirect:'error',signal:AbortSignal.timeout(30000)});
+      await upstream.body?.cancel();
+      if (!upstream.ok) return finish(res,502,{error:'Google append returned HTTP '+upstream.status});
+      // Google accepted the write. Drop the browser socket before sending any status, headers or body.
+      res.destroy();
+      return;
+    }
+    // The regular control endpoints carry status metadata only.
     const allowed = ['role','spreadsheetId','accountHash','round','digest','operations','error','passed'];
     if(Object.keys(input).some(key=>!allowed.includes(key))) return finish(res,400,{error:'Unexpected field.'});
     if(!['a','b'].includes(input.role)) return finish(res,400,{error:'Choose role a or b.'});
