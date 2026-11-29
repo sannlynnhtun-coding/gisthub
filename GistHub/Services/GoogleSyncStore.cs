@@ -8,6 +8,19 @@ public sealed record GoogleSyncMetadata(string LibraryId, string EntityType, str
 
 public sealed class GoogleSyncStore(IJSRuntime js)
 {
+    public async Task<GoogleSyncConnection?> GetActiveConnectionAsync(string libraryId)
+    {
+        await using var module = await js.InvokeAsync<IJSObjectReference>("import", "./js/indexedDb.js");
+        return await module.InvokeAsync<GoogleSyncConnection?>("getActiveSyncConnection", libraryId);
+    }
+
+    public async Task<GoogleSyncConnection> ActivateConnectionAsync(string connectionId,
+        GoogleSyncConnectionIdentity identity, string? expectedActiveId)
+    {
+        await using var module = await js.InvokeAsync<IJSObjectReference>("import", "./js/indexedDb.js");
+        return await module.InvokeAsync<GoogleSyncConnection>("activateSyncConnection", connectionId, identity, expectedActiveId);
+    }
+
     public async Task CommitEditAsync(GoogleSyncMetadata metadata, string? connectionId = null, GoogleSyncOperation? operation = null)
     {
         await using var module = await js.InvokeAsync<IJSObjectReference>("import", "./js/indexedDb.js");

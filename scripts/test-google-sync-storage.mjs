@@ -115,6 +115,28 @@ async function checkStorage(fixture, name) {
   equal((await app.getAllItems('scopedMetadata'))[0].value, false, 'Current replay was not applied');
   checks.push('production edit and replay verify immutable retries, rollback, acknowledgement without echo and generation-scoped projection');
 
+  const identity = { ...connection.identity, googlePermissionId: 'fixture-owner', spreadsheetId: 'fixture-destination' };
+  await app.saveItem('syncConnections', { ...connection, identity, status: 'connected', generation: 2 });
+  const nextIdentity = { ...identity, spreadsheetId: 'fixture-other-sheet', workspaceId: 'other-workspace' };
+  const activated = await app.activateSyncConnection('second', nextIdentity, connection.connectionId);
+  equal((await app.getActiveSyncConnection(libraryId)).connectionId, activated.connectionId, 'Active connection did not switch');
+  const originalRecord = (await app.getAllItems('syncConnections')).find(item => item.connectionId === connection.connectionId);
+  equal([originalRecord.status, originalRecord.generation], ['disconnected', 3], 'Original connection was not invalidated');
+  equal((await app.getAllItems('syncOutbox'))[0].connectionId, connection.connectionId, 'Switching rewrote original outbox');
+  try {
+    await app.activateSyncConnection('third', nextIdentity, connection.connectionId);
+    throw new Error('Stale switch unexpectedly succeeded');
+  } catch (error) {
+    check(/active sync connection changed/.test(error.message), 'Unexpected stale switch error');
+  }
+  try {
+    await app.activateSyncConnection('second', identity, activated.connectionId);
+    throw new Error('Identity rewrite unexpectedly succeeded');
+  } catch (error) {
+    check(/identity cannot change/.test(error.message), 'Unexpected immutable identity error');
+  }
+  checks.push('production connection switch retains immutable identity and old outbox and rejects stale activation');
+
   const legacy = await result(open(indexedDB, fixture.databaseVersion, seedLegacy));
   const frame = document.createElement('iframe');
   const loaded = new Promise(resolve => { frame.onload = resolve; });

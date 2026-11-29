@@ -155,6 +155,45 @@ function requireConnection(transaction, connectionId, scope, step, action) {
     });
 }
 
+const identityFields = ["googlePermissionId", "spreadsheetId", "workspaceId", "githubUserId"];
+
+export async function activateSyncConnection(connectionId, identity, expectedActiveId) {
+    if (!connectionId || identityFields.some(field => typeof identity?.[field] !== "string" || !identity[field]) ||
+        !/^\d+$/.test(identity.githubUserId)) throw new Error("A verified sync connection identity is required.");
+
+    let active;
+    await syncTransaction(["syncConnections"], (transaction, step) => {
+        const store = transaction.objectStore("syncConnections");
+        const request = store.getAll();
+        request.onsuccess = () => step(() => {
+            const selected = request.result.find(item => item.connectionId === connectionId);
+            const previous = request.result.find(item => item.identity.githubUserId === identity.githubUserId &&
+                item.status === "connected");
+            if (selected && identityFields.some(field => selected.identity[field] !== identity[field]))
+                throw new Error("An existing sync connection identity cannot change.");
+            if (previous?.connectionId !== connectionId &&
+                (previous?.connectionId ?? null) !== (expectedActiveId ?? null))
+                throw new Error("The active sync connection changed. Refresh before switching.");
+            if (previous && previous.connectionId !== connectionId)
+                store.put({ ...previous, status: "disconnected", generation: previous.generation + 1 });
+            active = {
+                connectionId, identity, status: "connected",
+                generation: (selected?.generation ?? 0) + 1,
+                lastSuccessfulSyncAt: selected?.lastSuccessfulSyncAt ?? null
+            };
+            store.put(active);
+        });
+    });
+    globalThis.dispatchEvent?.(new Event("gisthub-sync-committed"));
+    return active;
+}
+
+export async function getActiveSyncConnection(libraryId) {
+    const connections = await getAllItems("syncConnections");
+    return connections.find(connection => connection.identity.githubUserId === libraryId &&
+        connection.status === "connected") ?? null;
+}
+
 export async function commitSyncEdit(metadata, connectionId, row) {
     await syncTransaction(["scopedMetadata", "syncConnections", "syncJournal", "syncOutbox"], (transaction, step) => {
         const projection = transaction.objectStore("scopedMetadata");
