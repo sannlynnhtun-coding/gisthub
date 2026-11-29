@@ -34,14 +34,13 @@ export async function envelope(body) {
   return [body.opId, await sha256(payloadJson), payloadJson];
 }
 
-export async function verifyRows(rows, libraryId, workspaceId) {
-  const unique = new Map();
+export async function verifyRow(row, libraryId, workspaceId) {
   const allowed = new Set(['opId','libraryId','workspaceId','deviceId','entityType','entityId','field','kind','value','parentIds','logicalCounter','displayTime']);
   const required=[...allowed].filter(key=>key!=='displayTime');
   const uuid=value=>typeof value==='string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value);
-  for (const row of rows) {
-    if (row.length !== 3 || row.some(cell => typeof cell !== 'string')) throw new Error('Malformed row');
+    if (!Array.isArray(row) || row.length !== 3 || row.some(cell => typeof cell !== 'string')) throw new Error('Malformed row');
     const [id, hash, json] = row;
+    if (new TextEncoder().encode(json).length > 20 * 1024) throw new Error('Operation exceeds the UTF-8 size limit');
     const body = JSON.parse(json);
     if (!body || typeof body!=='object' || Array.isArray(body)
       || Object.keys(body).some(key => !allowed.has(key)) || required.some(key=>!Object.hasOwn(body,key))
@@ -55,24 +54,57 @@ export async function verifyRows(rows, libraryId, workspaceId) {
       || canonicalize(body) !== json || await sha256(json) !== hash
       || canonicalize([...new Set(body.parentIds)].sort()) !== canonicalize(body.parentIds))
       throw new Error('Schema, scope, canonicalization or digest failure');
+    const fields = {
+      bookmark: ['present', 'position'], collection: ['displayName'], assignment: ['present'],
+      localTag: ['displayLabel', 'present'], appearance: ['theme', 'font']
+    };
+    if (!Object.hasOwn(fields, body.entityType) ||
+      (body.field !== '$lifecycle' && !fields[body.entityType].includes(body.field)) ||
+      (body.kind === 'delete' ? body.field !== '$lifecycle' || body.value !== null
+        : ['present', '$lifecycle'].includes(body.field) ? typeof body.value !== 'boolean' : typeof body.value !== 'string') ||
+      (body.kind === 'resolve' && body.parentIds.length === 0))
+      throw new Error('Unsupported operation field or value');
+    if (['displayName', 'displayLabel'].includes(body.field) &&
+      (!body.value.trim() || body.value !== body.value.trim() || /<(?:\/?[A-Za-z][^<>]*|![^<>]*)>/.test(body.value)))
+      throw new Error('Unsupported operation label');
+    return body;
+}
+
+export async function verifyRows(rows, libraryId, workspaceId) {
+  const unique = new Map();
+  const bodies = new Map();
+  for (const row of rows) {
+    const id = row?.[0];
+    const previous = unique.get(id);
+    if (previous && Array.isArray(row) && row.length === 3 && previous[1] === row[1] && previous[2] === row[2]) continue;
+    const body = await verifyRow(row, libraryId, workspaceId);
+    const json = row[2];
     if (unique.has(id) && unique.get(id)[2] !== json) throw new Error('Conflicting operation ID');
     unique.set(id, row);
+    bodies.set(id, body);
   }
-  const visiting = new Set(), visited = new Set();
-  function visit(id) {
-    if (visited.has(id)) return;
-    if (visiting.has(id) || !unique.has(id)) throw new Error('Missing parent or cycle');
-    visiting.add(id);
-    const body = JSON.parse(unique.get(id)[2]);
+  const children = new Map();
+  const remainingParents = new Map();
+  const ready = [];
+  for (const [id, body] of bodies) {
+    remainingParents.set(id, body.parentIds.length);
+    if (body.parentIds.length === 0) ready.push(id);
     for (const parent of body.parentIds) {
-      const parentBody = unique.has(parent) && JSON.parse(unique.get(parent)[2]);
+      const parentBody = bodies.get(parent);
       if (!parentBody || parentBody.entityId !== body.entityId || parentBody.entityType !== body.entityType)
         throw new Error('Missing or cross-entity parent');
-      visit(parent);
+      if (!children.has(parent)) children.set(parent, []);
+      children.get(parent).push(id);
     }
-    visiting.delete(id); visited.add(id);
   }
-  for (const id of unique.keys()) visit(id);
+  for (let index = 0; index < ready.length; index++) {
+    for (const child of children.get(ready[index]) ?? []) {
+      const remaining = remainingParents.get(child) - 1;
+      remainingParents.set(child, remaining);
+      if (remaining === 0) ready.push(child);
+    }
+  }
+  if (ready.length !== unique.size) throw new Error('Sync journal contains a causal cycle');
   return unique;
 }
 

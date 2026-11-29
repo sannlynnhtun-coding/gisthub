@@ -1,3 +1,5 @@
+import { canAppend, verifyRow, verifyRows } from "./googleSyncProtocol.mjs";
+
 const spreadsheetMime = "application/vnd.google-apps.spreadsheet";
 const driveScope = "https://www.googleapis.com/auth/drive.file";
 const scripts = new Map();
@@ -98,72 +100,59 @@ export async function appendConfirmedImport(connection, rows) {
     requireSession(current);
     if (current.permissionId !== connection.googlePermissionId || !/^[\w-]+$/.test(connection.spreadsheetId ?? ""))
         throw new Error("The selected spreadsheet does not match this authorization.");
+    const verifiedConnection = await inspectSyncSpreadsheet(connection.spreadsheetId, connection.githubUserId);
+    if (verifiedConnection.workspaceId !== connection.workspaceId)
+        throw new Error("Spreadsheet workspace changed. Refresh the import preview.");
 
-    const endpoint = "https://sheets.googleapis.com/v4/spreadsheets/" + connection.spreadsheetId + "/values/";
+    const spreadsheetUrl = "https://sheets.googleapis.com/v4/spreadsheets/" + connection.spreadsheetId;
+    const endpoint = spreadsheetUrl + "/values/";
     const encoder = new TextEncoder();
-    const byteLimit = 10 * 1024 * 1024;
-    const hash = async json => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(json))),
-        byte => byte.toString(16).padStart(2, "0")).join("");
-    async function verify([id, digest, json]) {
-        if (typeof json !== "string" || encoder.encode(json).length > 20 * 1024 || await hash(json) !== digest)
-            throw new Error("Invalid sync operation hash or size.");
-        const operation = JSON.parse(json);
-        if (operation.opId !== id || operation.libraryId !== connection.githubUserId ||
-            operation.workspaceId !== connection.workspaceId || !Array.isArray(operation.parentIds)) {
-            throw new Error("Sync operation was outside the selected spreadsheet scope.");
-        }
-        return operation;
-    }
+    const scope = [connection.githubUserId, connection.workspaceId];
     async function readJournal() {
-        const operations = new Map();
-        let physicalRows = 0;
-        let bytes = 0;
-        for (let start = 2; start <= 100002; start += 500) {
-            const range = encodeURIComponent("Operations!A" + start + ":C" + (start + 499));
-            const { values = [] } = await getGoogleJson(endpoint + range + "?valueRenderOption=UNFORMATTED_VALUE", current);
-            physicalRows += values.length;
-            for (const row of values) {
-                const operation = await verify(row);
-                const existing = operations.get(row[0]);
-                if (existing && existing.row[2] !== row[2]) throw new Error("Sync operation ID collision.");
-                if (!existing) {
-                    bytes += encoder.encode(row[2]).length;
-                    operations.set(row[0], { operation, row });
-                }
-            }
-            if (values.length < 500) {
-                for (const { operation } of operations.values()) {
-                    if (operation.parentIds.some(id => !operations.has(id)))
-                        throw new Error("Sync journal contains an unverified parent.");
-                }
-                return { operations, physicalRows, bytes };
-            }
+        const { sheets } = await getGoogleJson(spreadsheetUrl + "?fields=sheets(properties(title,gridProperties(rowCount)))", current);
+        const rowCount = sheets?.find(sheet => sheet.properties.title === "Operations")?.properties.gridProperties?.rowCount;
+        if (!Number.isInteger(rowCount) || rowCount < 1 || rowCount > 100001)
+            throw new Error("Sync journal exceeds the read-back safety limit or is missing.");
+        const physical = [];
+        let emptyRowsSeen = false;
+        for (let start = 2; start <= rowCount; start += 1000) {
+            const end = Math.min(start + 999, rowCount);
+            const range = encodeURIComponent("Operations!A" + start + ":C" + end);
+            const { values = [] } = await getGoogleJson(endpoint + range + "?valueRenderOption=FORMULA", current);
+            if (emptyRowsSeen && values.length > 0) throw new Error("Unexpected gap in the sync journal.");
+            physical.push(...values);
+            emptyRowsSeen ||= values.length < end - start + 1;
         }
-        throw new Error("Sync journal exceeds the read-back safety limit.");
+        const operations = await verifyRows(physical, ...scope);
+        const bodyBytes = [...operations.values()].reduce((bytes, row) => bytes + encoder.encode(row[2]).length, 0);
+        return { operations, usage: { operations: operations.size, rows: physical.length, bodyBytes } };
     }
 
     if (!Array.isArray(rows) || rows.length > 100) throw new Error("Confirmed import batch exceeds the row limit.");
     const before = await readJournal();
-    const available = new Set(before.operations.keys());
+    const available = new Map([...before.operations].map(([id, row]) => [id, JSON.parse(row[2])]));
     const missing = [];
-    let extraBytes = 0;
+
     for (const row of rows) {
-        const operation = await verify(row);
+        const operation = await verifyRow(row, ...scope);
         const existing = before.operations.get(row[0]);
         if (existing) {
-            if (existing.row[2] !== row[2]) throw new Error("Sync operation ID collision.");
+            if (existing[2] !== row[2]) throw new Error("Sync operation ID collision.");
             continue;
         }
-        if (available.has(row[0]) || operation.parentIds.some(id => !available.has(id)))
+        const hasInvalidParent = operation.parentIds.some(id => {
+            const parent = available.get(id);
+            return parent?.entityId !== operation.entityId || parent?.entityType !== operation.entityType;
+        });
+        if (available.has(row[0]) || hasInvalidParent)
             throw new Error("Confirmed batches require unique IDs and parent-first ordering.");
-        available.add(row[0]);
+        available.set(row[0], operation);
         missing.push(row);
-        extraBytes += encoder.encode(row[2]).length;
+
     }
 
     if (missing.length === 0) return rows.map(row => row[0]);
-    if (before.operations.size >= 20000 || before.bytes >= byteLimit || before.physicalRows >= 25000 ||
-        available.size > 20000 || before.bytes + extraBytes > byteLimit || before.physicalRows + missing.length > 25000) {
+    if (!canAppend(before.usage, missing, before.operations)) {
         throw new Error("Sync capacity reached. Pending operations were retained.");
     }
     const body = JSON.stringify({ values: missing });
@@ -177,13 +166,62 @@ export async function appendConfirmedImport(connection, rows) {
         appendFailure = error;
     }
     const after = await readJournal();
-    if (rows.some(row => after.operations.get(row[0])?.row[2] !== row[2]))
+    if (rows.some(row => after.operations.get(row[0])?.[2] !== row[2]))
         throw appendFailure ?? new Error("Import append has not been verified. Pending operations were retained.");
     return rows.map(row => row[0]);
 }
 
 export function clearAuthorization() {
     session = undefined;
+}
+
+export async function inspectSyncSpreadsheet(spreadsheetId, libraryId) {
+    return inspectSpreadsheet(spreadsheetId, libraryId, false);
+}
+
+async function inspectSpreadsheet(spreadsheetId, libraryId, requirePrivate) {
+    const current = session;
+    requireSession(current);
+    if (!/^[\w-]+$/.test(spreadsheetId ?? "") || !/^\d+$/.test(libraryId ?? ""))
+        throw new Error("A spreadsheet and verified GitHub library are required.");
+
+    const drive = "https://www.googleapis.com/drive/v3/files/" + spreadsheetId;
+    const sheets = "https://sheets.googleapis.com/v4/spreadsheets/" + spreadsheetId;
+    const file = await getGoogleJson(drive + "?fields=id,mimeType,ownedByMe,owners(permissionId),trashed,shared", current);
+    if (file.id !== spreadsheetId || file.trashed) throw new Error("The selected spreadsheet is unavailable.");
+    if (requirePrivate && file.shared !== false) throw new Error("The new spreadsheet could not be verified as private.");
+    const { valueRanges } = await getGoogleJson(sheets +
+        "/values:batchGet?ranges=Manifest!A1:B5&ranges=Operations!A1:C1&valueRenderOption=FORMULA", current);
+    return validateSpreadsheet(file, valueRanges?.[0]?.values, valueRanges?.[1]?.values?.[0], current.permissionId, libraryId);
+}
+
+export async function createSyncSpreadsheet(libraryId) {
+    const current = session;
+    requireSession(current);
+    if (!current.permissionId || !/^\d+$/.test(libraryId ?? ""))
+        throw new Error("Verified Google and GitHub identities are required.");
+
+    const workspaceId = crypto.randomUUID();
+    const request = {
+        properties: { title: "GistHub Sync" },
+        sheets: ["Manifest", "Operations"].map(title => ({ properties: { title } }))
+    };
+    const created = await googleJson("https://sheets.googleapis.com/v4/spreadsheets?fields=spreadsheetId", current,
+        { method: "POST", body: JSON.stringify(request) });
+    if (!/^[\w-]+$/.test(created.spreadsheetId ?? "")) throw new Error("No valid new spreadsheet ID was returned.");
+    await googleJson("https://sheets.googleapis.com/v4/spreadsheets/" + created.spreadsheetId + "/values:batchUpdate", current, {
+        method: "POST",
+        body: JSON.stringify({ valueInputOption: "RAW", data: [
+            { range: "Manifest!A1:B5", values: [
+                ["format", "gisthub-sync"], ["schemaVersion", "1"], ["workspaceId", workspaceId],
+                ["githubUserId", libraryId], ["creatorGooglePermissionId", current.permissionId]
+            ] },
+            { range: "Operations!A1:C1", values: [["opId", "payloadHash", "payloadJson"]] }
+        ] })
+    });
+    const verified = await inspectSpreadsheet(created.spreadsheetId, libraryId, true);
+    if (verified.workspaceId !== workspaceId) throw new Error("New spreadsheet initialization could not be verified.");
+    return verified;
 }
 
 export async function pickSpreadsheet(options) {

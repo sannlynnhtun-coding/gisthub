@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { canonicalize, sha256, envelope, verifyRows, canAppend } from './lib/google-sync-protocol.mjs';
+import { canonicalize, sha256, envelope, verifyRows, canAppend } from '../GistHub/wwwroot/js/googleSyncProtocol.mjs';
 const fixtures = JSON.parse(await readFile(new URL('../GistHub.RegressionTests/Fixtures/GoogleSheetsSync/canonical-vectors.json', import.meta.url), 'utf8'));
 for (const vector of fixtures) {
   const canonical = canonicalize(JSON.parse(vector.input));

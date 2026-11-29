@@ -14,7 +14,7 @@ const state = { workspaceId:crypto.randomUUID(), libraryId:'9007199254740993', s
   accountHash:null, ready:[], outcomes:{}, rounds:100 };
 const barriers = new Map();
 const html = fileURLToPath(new URL('./lib/google-sync-transport.html', import.meta.url));
-const moduleFile = fileURLToPath(new URL('./lib/google-sync-protocol.mjs', import.meta.url));
+const moduleFile = fileURLToPath(new URL('../GistHub/wwwroot/js/googleSyncProtocol.mjs', import.meta.url));
 const sessionKey = crypto.randomUUID();
 function finish(res, code, data) {
   res.writeHead(code, { 'Content-Type':'application/json', 'Cache-Control':'no-store', 'X-Content-Type-Options':'nosniff' });
