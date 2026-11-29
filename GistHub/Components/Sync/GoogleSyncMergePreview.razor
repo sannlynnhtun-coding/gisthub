@@ -1,0 +1,75 @@
+@using GistHub.Models
+@using GistHub.Services
+
+<section class="space-y-3" aria-label="Google Sheets merge preview">
+    <h4 class="font-bold">Review the initial merge</h4>
+    <p>@SourceCount source fields, @Shape.OverlappingFields overlapping fields, @Preview.ConflictingFields conflicting fields.</p>
+    @if (Shape.MissingGists.Count > 0)
+    {
+        <p>@Shape.MissingGists.Count gist references are missing from this device's cache.</p>
+    }
+    @if (Appearance.Count > 0)
+    {
+        <ul aria-label="Theme and font candidates">
+            @foreach (var candidate in Appearance)
+            {
+                <li>@candidate.Field: @candidate.Value.ToString()</li>
+            }
+        </ul>
+    }
+    <fieldset disabled="@Busy" class="space-y-3">
+        @foreach (var group in Shape.AliasChoices.GroupBy(choice => choice.SourceId))
+        {
+            <label class="block" @key="group.Key">
+                Collection @group.Key
+                <select class="block" value="@Aliases.GetValueOrDefault(group.Key, "")"
+                        @onchange="change => SelectAlias(group.Key, change.Value?.ToString())">
+                    <option value="">Choose how to merge</option>
+                    <option value="@group.Key">Keep separate</option>
+                    @foreach (var choice in group)
+                    {
+                        <option value="@choice.DestinationId">Merge with @choice.DestinationId</option>
+                    }
+                </select>
+            </label>
+        }
+        <div class="flex flex-wrap gap-2">
+            <button type="button" class="btn btn-primary btn-md" disabled="@(!AliasesComplete)"
+                    @onclick="ConfirmAsync">Confirm merge</button>
+            <button type="button" class="btn btn-secondary btn-md" @onclick="OnCancel">Cancel</button>
+        </div>
+    </fieldset>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public GoogleSyncImportPreview Preview { get; set; } = default!;
+    [Parameter, EditorRequired] public GoogleSyncImportShape Shape { get; set; } = default!;
+    [Parameter] public int SourceCount { get; set; }
+    [Parameter] public IReadOnlyList<GoogleSyncOperation> Appearance { get; set; } = [];
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback<GoogleSyncMergeConfirmation> OnConfirm { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    private readonly Dictionary<string, string> Aliases = new(StringComparer.Ordinal);
+    private string? PreviousDigest;
+    private bool AliasesComplete => Shape.AliasChoices.All(choice => Aliases.ContainsKey(choice.SourceId));
+
+    protected override void OnParametersSet()
+    {
+        if (PreviousDigest == Preview.Digest) return;
+        PreviousDigest = Preview.Digest;
+        Aliases.Clear();
+    }
+
+    private void SelectAlias(string sourceId, string? destinationId)
+    {
+        if (string.IsNullOrEmpty(destinationId))
+            Aliases.Remove(sourceId);
+        else
+            Aliases[sourceId] = destinationId;
+    }
+
+    private Task ConfirmAsync() => AliasesComplete
+        ? OnConfirm.InvokeAsync(new GoogleSyncMergeConfirmation(Preview.Digest, new Dictionary<string, string>(Aliases)))
+        : Task.CompletedTask;
+}

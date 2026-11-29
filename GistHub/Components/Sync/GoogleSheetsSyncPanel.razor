@@ -1,0 +1,73 @@
+@using GistHub.Models
+@using GistHub.Services
+@inject GoogleSyncStore Store
+
+@if (Preview is not null && Shape is not null && Snapshot is not null)
+{
+    <GoogleSyncMergePreview Preview="Preview" Shape="Shape" SourceCount="@Snapshot.Local.Count"
+                            Appearance="@Appearance" Busy="@Busy" OnConfirm="ConfirmAsync" OnCancel="Cancel" />
+}
+@if (Error is not null)
+{
+    <p role="alert" class="text-destructive">@Error</p>
+}
+<p role="status" aria-live="polite">@Status</p>
+
+@code {
+    [Parameter, EditorRequired] public string ConnectionId { get; set; } = "";
+    [Parameter, EditorRequired] public GoogleSyncConnectionIdentity Identity { get; set; } = default!;
+    [Parameter, EditorRequired] public Func<Task<GoogleSyncMergeSnapshot>> ReadCurrent { get; set; } = default!;
+    [Parameter] public IReadOnlySet<string> CachedGistIds { get; set; } = new HashSet<string>();
+    [Parameter] public EventCallback<GoogleSyncImportReceipt?> OnVerified { get; set; }
+
+    private GoogleSyncMergeSnapshot? Snapshot;
+    private GoogleSyncImportPreview? Preview;
+    private GoogleSyncImportShape? Shape;
+    private IReadOnlyList<GoogleSyncOperation> Appearance = [];
+    private bool Busy;
+    private string? Error, Status;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var snapshot = await ReadCurrent();
+        Snapshot = snapshot;
+        Preview = GoogleSyncImportService.Preview(snapshot.Source, snapshot.Destination, snapshot.Local, snapshot.Remote);
+        Shape = GoogleSyncImportService.Inspect(snapshot.Local, snapshot.Remote, CachedGistIds);
+        Appearance = snapshot.Local.Concat(snapshot.Remote).Where(operation => operation.EntityType == "appearance"
+            && operation.Field is "theme" or "font").ToArray();
+    }
+
+    private async Task ConfirmAsync(GoogleSyncMergeConfirmation confirmation)
+    {
+        Busy = true;
+        Error = null;
+        try
+        {
+            var merge = new GoogleSyncInitialMerge(Store);
+            var receipt = await merge.ConfirmAsync(ConnectionId, Identity, confirmation, ReadCurrent);
+            Status = receipt is null ? "No import writes were needed."
+                : $"{receipt.AcknowledgedOperationIds.Count} import operations verified.";
+            Preview = null;
+            await OnVerified.InvokeAsync(receipt);
+        }
+        catch (InvalidDataException error)
+        {
+            Error = error.Message;
+        }
+        catch (Microsoft.JSInterop.JSException)
+        {
+            Error = "The import could not be verified. Pending operations remain available for retry.";
+        }
+        finally
+        {
+            Busy = false;
+        }
+    }
+
+    private void Cancel()
+    {
+        Preview = null;
+        Error = null;
+        Status = "Merge canceled.";
+    }
+}
