@@ -194,6 +194,39 @@ export async function getActiveSyncConnection(libraryId) {
         connection.status === "connected") ?? null;
 }
 
+export async function saveSyncImportReceipt(receipt) {
+    let stored;
+    await syncTransaction(["syncConnections", "syncImports"], (transaction, step) => {
+        const { destinationConnectionId: connectionId, previewDigest } = receipt;
+        if (!connectionId || !previewDigest || !receipt.receiptId ||
+            !receipt.sourceCandidateMap || Object.keys(receipt.sourceCandidateMap).length === 0)
+            throw new Error("A confirmed import receipt with candidate mappings is required.");
+        const connection = transaction.objectStore("syncConnections").get(connectionId);
+        connection.onsuccess = () => step(() => {
+            if (!connection.result) throw new Error("The import destination connection is unavailable.");
+            const imports = transaction.objectStore("syncImports");
+            const request = imports.get([connectionId, previewDigest]);
+            request.onsuccess = () => step(() => {
+                const previous = request.result;
+                const candidates = Object.entries(receipt.sourceCandidateMap);
+                if (previous && (previous.receiptId !== receipt.receiptId ||
+                    Object.keys(previous.sourceCandidateMap).length !== candidates.length ||
+                    candidates.some(([source, destination]) => previous.sourceCandidateMap[source] !== destination)))
+                    throw new Error("This preview already has a different import receipt.");
+                const allowed = new Set(candidates.map(([, destination]) => destination));
+                const acknowledged = [...new Set([
+                    ...(previous?.acknowledgedOperationIds ?? []), ...receipt.acknowledgedOperationIds
+                ])].sort();
+                if (acknowledged.some(id => !allowed.has(id)))
+                    throw new Error("Import acknowledgement was outside the confirmed receipt.");
+                stored = { ...receipt, connectionId, acknowledgedOperationIds: acknowledged };
+                imports.put(stored);
+            });
+        });
+    });
+    return stored;
+}
+
 export async function commitSyncEdit(metadata, connectionId, row) {
     await syncTransaction(["scopedMetadata", "syncConnections", "syncJournal", "syncOutbox"], (transaction, step) => {
         const projection = transaction.objectStore("scopedMetadata");

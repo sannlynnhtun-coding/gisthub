@@ -21,6 +21,39 @@ public sealed class GoogleSyncStore(IJSRuntime js)
         return await module.InvokeAsync<GoogleSyncConnection>("activateSyncConnection", connectionId, identity, expectedActiveId);
     }
 
+    public async Task<GoogleSyncImportReceipt> SaveImportReceiptAsync(GoogleSyncImportReceipt receipt)
+    {
+        await using var module = await js.InvokeAsync<IJSObjectReference>("import", "./js/indexedDb.js");
+        return await module.InvokeAsync<GoogleSyncImportReceipt>("saveSyncImportReceipt", receipt);
+    }
+
+    public async Task<GoogleSyncImportReceipt> AppendImportBatchAsync(GoogleSyncConnection connection,
+        GoogleSyncImportReceipt receipt, IReadOnlyList<GoogleSyncEnvelope> batch)
+    {
+        if (receipt.DestinationConnectionId != connection.ConnectionId)
+            throw new InvalidDataException("The import receipt does not match the destination connection.");
+
+        var scope = new GoogleSyncScope(connection.Identity.GithubUserId, connection.Identity.WorkspaceId);
+        var allowed = receipt.SourceCandidateMap.Values.ToHashSet(StringComparer.Ordinal);
+        foreach (var envelope in batch)
+        {
+            if (!allowed.Contains(envelope.OpId))
+                throw new InvalidDataException("Import batch includes an operation outside the confirmed receipt.");
+
+            GoogleSyncProtocol.Decode(envelope, scope);
+        }
+
+        GoogleSyncValidation.EncodeAppendRequest(batch);
+        var stored = await SaveImportReceiptAsync(receipt with { AcknowledgedOperationIds = [] });
+        var rows = batch.Select(envelope => new[] { envelope.OpId, envelope.PayloadHash, envelope.PayloadJson }).ToArray();
+        await using var module = await js.InvokeAsync<IJSObjectReference>("import", "./js/googleSheetsSync.js");
+        var verified = await module.InvokeAsync<string[]>("appendConfirmedImport", connection.Identity, rows);
+        if (!verified.ToHashSet(StringComparer.Ordinal).SetEquals(batch.Select(row => row.OpId)))
+            throw new InvalidDataException("Import read-back did not confirm the expected operation IDs.");
+
+        return await SaveImportReceiptAsync(stored with { AcknowledgedOperationIds = verified });
+    }
+
     public async Task CommitEditAsync(GoogleSyncMetadata metadata, string? connectionId = null, GoogleSyncOperation? operation = null)
     {
         await using var module = await js.InvokeAsync<IJSObjectReference>("import", "./js/indexedDb.js");

@@ -137,6 +137,22 @@ async function checkStorage(fixture, name) {
   }
   checks.push('production connection switch retains immutable identity and old outbox and rejects stale activation');
 
+  const receipt = { receiptId: 'receipt', destinationConnectionId: 'second', previewDigest: 'fixture-preview',
+    sourceCandidateMap: { sourceA: 'destination-a', sourceB: 'destination-b' }, acknowledgedOperationIds: [] };
+  await app.saveSyncImportReceipt(receipt);
+  await Promise.all(['destination-a', 'destination-b'].map(id =>
+    app.saveSyncImportReceipt({ ...receipt, acknowledgedOperationIds: [id] })));
+  try {
+    await app.saveSyncImportReceipt({ ...receipt, acknowledgedOperationIds: ['outside'] });
+    throw new Error('Unexpected receipt acknowledgement succeeded');
+  } catch (error) {
+    check(/outside the confirmed receipt/.test(error.message), 'Unexpected receipt acknowledgement error');
+  }
+  const [savedReceipt] = await app.getAllItems('syncImports');
+  equal(savedReceipt.acknowledgedOperationIds, ['destination-a', 'destination-b'], 'Receipt lost verified progress');
+  equal(savedReceipt.sourceCandidateMap, receipt.sourceCandidateMap, 'Receipt retry changed source provenance');
+  checks.push('production import receipt retry preserves provenance and unions verified progress');
+
   const legacy = await result(open(indexedDB, fixture.databaseVersion, seedLegacy));
   const frame = document.createElement('iframe');
   const loaded = new Promise(resolve => { frame.onload = resolve; });
