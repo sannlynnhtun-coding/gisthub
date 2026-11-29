@@ -1,20 +1,36 @@
 # Quickstart Validation Guide: Google Sheets Sync
 
-This guide is for the later implementation phase. The feature is not implemented by this planning task; do not interpret these steps as completed tests. Use disposable profiles/files and copied fixtures, not production user data.
+Use disposable browser profiles and spreadsheets seeded from copied fixtures when validating sync.
 
 ## Current implementation checkpoint
 
-Setup/models/pure codec and a standalone transport harness are implemented. No app sync UI, account-storage migration or automatic sync is active. See [Google setup and live gate](google-setup.md) for exact steps. Public configuration model section: `GoogleSheetsSync`, properties `ClientId`, `ProjectNumber`, `PickerApiKey`; application binding is pending T021, so adding app configuration alone does not enable sync yet.
+Settings includes the initial connection and merge flow. The scoped projection is implemented; ongoing synchronization and app-wide metadata and appearance integration remain in later tasks. See [Google setup and live gate](google-setup.md).
 
 ## Prerequisites and Google setup
 
 - .NET 10 SDK, Node/npm and two isolated supported browser profiles (plus a physical mobile browser/PWA for acceptance).
 - One Google Cloud project: enable Sheets API, Drive API and Google Picker API; configure Google Auth Platform branding/audience and test users during testing.
 - Create Web application OAuth client. Allow the exact origin `http://localhost:5187` and later the real production HTTPS origin; origins have no route path. Restrict the Picker API key by website referrer and API. Use the project number for Picker app ID.
-- Request drive.file only. Verify Drive about.get returns user.permissionId and the selected file is personally owned. Configure client ID/project number/restricted key via the future public app config; no secrets in browser assets.
-- Keep Google settings and credentials unmodified during this documentation-only task. Before public release, complete applicable consent/branding requirements and verify production origins.
+- Request drive.file only. Verify Drive about.get returns user.permissionId and the selected file is personally owned. Set the public values in the Blazor client configuration described below.
+- Before public release, complete applicable consent and branding requirements and verify the production origin.
 
 References: research.md and contracts/sync-protocol.md. Public values are configuration, not a client secret.
+
+## Configure the browser app
+
+Set the following public section in the deployment's Blazor `wwwroot/appsettings.json`. Use the existing Google Cloud project, the numeric project number and a website-restricted Picker key. Google OAuth access tokens and client secrets do not belong in this file.
+
+```json
+{
+  "GoogleSheetsSync": {
+    "ClientId": "your-web-client.apps.googleusercontent.com",
+    "ProjectNumber": "123456789",
+    "PickerApiKey": "your-restricted-picker-key"
+  }
+}
+```
+
+Open Settings with a test GitHub profile, authorize the Google test account, then create or select a disposable sync sheet. Review aliases and displayed conflicts before confirming.
 
 ## Existing runnable commands
 
@@ -34,7 +50,7 @@ node scripts/test-local-settings.mjs http://localhost:5187
 node scripts/check-browser-errors.mjs http://localhost:5187
 ```
 
-These existing commands are starting points; future protocol/storage regression cases must be added to the existing executable/harness during implementation. Do not claim a nonexistent sync-specific script is available. No builds or runtime tests were run for the documentation-only plan.
+For fixture-only sync checks, run `node scripts/test-google-sync-storage.mjs`, `node scripts/test-google-sync-connection.mjs` and `dotnet run --project GistHub.RegressionTests -- --google-sync-only`.
 
 ## Validation scenarios and expected results
 
