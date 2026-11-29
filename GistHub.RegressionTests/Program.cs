@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Components;
 GoogleSyncProtocolTests.RunAll();
 GoogleSyncValidationTests.RunAll();
 GoogleSyncOrderingTests.RunAll();
+GoogleSyncImportTests.RunAll();
 if (args.Contains("--google-sync-only", StringComparer.Ordinal)) return;
 
 await GithubDashboardTests.RunAsync();
