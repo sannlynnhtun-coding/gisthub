@@ -7,6 +7,7 @@ namespace GistHub.Services;
 
 public sealed record GoogleSyncImportPreview(string Digest, int ConflictingFields);
 public sealed record GoogleSyncImportAlias(string SourceId, string DestinationId);
+public sealed record GoogleSyncMergeConfirmation(string PreviewDigest, IReadOnlyDictionary<string, string> Aliases);
 public sealed record GoogleSyncImportShape(IReadOnlyList<GoogleSyncImportAlias> AliasChoices,
     IReadOnlyList<string> MissingGists, int OverlappingFields);
 public sealed record GoogleSyncImportPlan(IReadOnlyList<GoogleSyncOperation> Operations,

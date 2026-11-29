@@ -27,6 +27,18 @@ public sealed class GoogleSyncStore(IJSRuntime js)
         return await module.InvokeAsync<GoogleSyncImportReceipt>("saveSyncImportReceipt", receipt);
     }
 
+    public async Task<GoogleSyncConnection> StageConnectionAsync(string connectionId, GoogleSyncConnectionIdentity identity)
+    {
+        await using var module = await js.InvokeAsync<IJSObjectReference>("import", "./js/indexedDb.js");
+        return await module.InvokeAsync<GoogleSyncConnection>("stageSyncConnection", connectionId, identity);
+    }
+
+    public async Task<GoogleSyncImportReceipt?> GetImportReceiptAsync(string connectionId, string previewDigest)
+    {
+        await using var module = await js.InvokeAsync<IJSObjectReference>("import", "./js/indexedDb.js");
+        return await module.InvokeAsync<GoogleSyncImportReceipt?>("getSyncImportReceipt", connectionId, previewDigest);
+    }
+
     public async Task<GoogleSyncImportReceipt> AppendImportBatchAsync(GoogleSyncConnection connection,
         GoogleSyncImportReceipt receipt, IReadOnlyList<GoogleSyncEnvelope> batch)
     {

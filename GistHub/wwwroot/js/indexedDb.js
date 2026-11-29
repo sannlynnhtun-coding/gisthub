@@ -194,6 +194,26 @@ export async function getActiveSyncConnection(libraryId) {
         connection.status === "connected") ?? null;
 }
 
+export async function stageSyncConnection(connectionId, identity) {
+    let staged;
+    await syncTransaction(["syncConnections"], (transaction, step) => {
+        const store = transaction.objectStore("syncConnections");
+        const request = store.get(connectionId);
+        request.onsuccess = () => step(() => {
+            const current = request.result;
+            if (current && identityFields.some(field => current.identity[field] !== identity[field]))
+                throw new Error("An existing sync connection identity cannot change.");
+            staged = current ?? { connectionId, identity, status: "disconnected", generation: 0, lastSuccessfulSyncAt: null };
+            if (!current) store.add(staged);
+        });
+    });
+    return staged;
+}
+
+export async function getSyncImportReceipt(connectionId, previewDigest) {
+    return await runTransaction("syncImports", "readonly", store => store.get([connectionId, previewDigest])) ?? null;
+}
+
 export async function saveSyncImportReceipt(receipt) {
     let stored;
     await syncTransaction(["syncConnections", "syncImports"], (transaction, step) => {
