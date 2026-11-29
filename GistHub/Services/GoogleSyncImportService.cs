@@ -9,6 +9,8 @@ public sealed record GoogleSyncImportPreview(string Digest, int ConflictingField
 public sealed record GoogleSyncImportAlias(string SourceId, string DestinationId);
 public sealed record GoogleSyncImportShape(IReadOnlyList<GoogleSyncImportAlias> AliasChoices,
     IReadOnlyList<string> MissingGists, int OverlappingFields);
+public sealed record GoogleSyncImportPlan(IReadOnlyList<GoogleSyncOperation> Operations,
+    IReadOnlyDictionary<string, string> SourceCandidateMap);
 
 public static class GoogleSyncImportService
 {
@@ -45,6 +47,32 @@ public static class GoogleSyncImportService
         var acknowledged = receipt.AcknowledgedOperationIds.ToHashSet(StringComparer.Ordinal);
         return receipt.SourceCandidateMap.Values.Where(id => !acknowledged.Contains(id))
             .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+    }
+
+    public static GoogleSyncImportPlan PlanConfirmedRoots(Guid receiptId, string confirmedDigest,
+        GoogleSyncScope source, GoogleSyncScope destination, IReadOnlyList<GoogleSyncOperation> local,
+        IReadOnlyList<GoogleSyncOperation> remote, IReadOnlyDictionary<string, string> selectedAliases)
+    {
+        RequireCurrentPreview(confirmedDigest, Preview(source, destination, local, remote));
+        var choices = Inspect(local, remote, new HashSet<string>()).AliasChoices.ToLookup(choice => choice.SourceId);
+        if (choices.Any(group => !selectedAliases.ContainsKey(group.Key)) ||
+            selectedAliases.Any(choice => !choices.Contains(choice.Key) ||
+                (choice.Key != choice.Value && !choices[choice.Key].Any(alias => alias.DestinationId == choice.Value))))
+            throw new InvalidDataException("Select an explicit alias or keep each same-name collection separate.");
+
+        var operations = new List<GoogleSyncOperation>();
+        var mapping = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var candidate in local.OrderBy(operation => operation.OpId, StringComparer.Ordinal))
+        {
+            if (mapping.ContainsKey(candidate.OpId)) continue;
+            var projected = candidate.EntityType == "collection" && selectedAliases.TryGetValue(candidate.EntityId, out var alias)
+                ? candidate with { EntityId = alias } : candidate;
+            var root = ImportRoot(receiptId, destination, projected);
+            operations.Add(root);
+            mapping.Add(candidate.OpId, root.OpId);
+        }
+
+        return new(operations, mapping);
     }
 
     public static GoogleSyncOperation Resolve(GoogleSyncOperation resolution, GoogleSyncOperation selected,
@@ -138,7 +166,13 @@ public static class GoogleSyncImportService
                 throw new InvalidDataException("An import candidate is out of scope.");
 
             return (Operation: operation, Envelope: GoogleSyncProtocol.Encode(operation));
-        }).DistinctBy(item => item.Envelope.PayloadHash)
+        }).GroupBy(item => item.Envelope.OpId, StringComparer.Ordinal).Select(group =>
+        {
+            var first = group.First();
+            if (group.Any(item => item.Envelope != first.Envelope))
+                throw new InvalidDataException("Operation identity has conflicting import bodies.");
+            return first;
+        })
             .OrderBy(item => item.Envelope.PayloadHash, StringComparer.Ordinal).ToArray();
     }
 }

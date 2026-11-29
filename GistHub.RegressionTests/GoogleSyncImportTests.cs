@@ -47,6 +47,14 @@ static class GoogleSyncImportTests
             "normalized same-name but distinct collection IDs require an explicit alias");
         Check(shape.MissingGists.SequenceEqual([missingId]) && shape.OverlappingFields == 1,
             "missing gist is reported and repeat stable fields count once");
+        var aliasDigest = GoogleSyncImportService.Preview(source, destination, [localName], [remoteName]).Digest;
+        Reject(() => GoogleSyncImportService.PlanConfirmedRoots(receipt, aliasDigest, source, destination,
+            [localName], [remoteName], new Dictionary<string, string>()));
+        var aliased = GoogleSyncImportService.PlanConfirmedRoots(receipt, aliasDigest, source, destination,
+            [localName, localName], [remoteName], new Dictionary<string, string> { ["reading"] = "other-reading" });
+        Check(aliased.Operations.Single().EntityId == "other-reading" &&
+            aliased.SourceCandidateMap[localName.OpId] == aliased.Operations.Single().OpId,
+            "explicit aliases map the operation and keep local source provenance");
         GoogleSyncImportService.RequireCurrentPreview(preview.Digest, preview);
         Reject(() => GoogleSyncImportService.RequireCurrentPreview(preview.Digest,
             GoogleSyncImportService.Preview(source, destination, local, [remote])));
