@@ -278,10 +278,11 @@ export async function commitSyncReplay(connectionId, scope, generation, rows, fi
                     if (request.result.some(row => !observed.has(row.opId))) return;
                     if (field.isConflict) conflicts.put(field);
                     else conflicts.delete(key);
-                    if (!field.isConflict && field.candidates.length > 0 &&
+                    if ((field.isSuppressed || !field.isConflict) && field.candidates.length > 0 &&
                         connection.status === "connected" && connection.generation === generation) {
                         const { libraryId, entityType, entityId, field: name } = field;
-                        projection.put({ libraryId, entityType, entityId, field: name, value: field.candidates[0].value });
+                        projection.put({ libraryId, entityType, entityId, field: name,
+                            value: field.isSuppressed ? false : field.candidates[0].value });
                     }
                 });
             }

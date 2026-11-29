@@ -18,6 +18,8 @@ public static class GoogleSyncImportService
 
     public static string AssignmentKey(string gistId, string collectionId) => EncodePair(gistId, collectionId);
 
+    internal static string AssignmentCollectionId(string key) => DecodePair(key)[1];
+
     public static string? LegacyLocalTagKey(string gistId, string label, bool isDerived, bool explicitlyConfirmed)
     {
         if (isDerived || !explicitlyConfirmed) return null;

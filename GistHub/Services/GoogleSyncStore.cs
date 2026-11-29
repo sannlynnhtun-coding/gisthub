@@ -67,7 +67,7 @@ public sealed class GoogleSyncStore(IJSRuntime js)
         var fields = replay.Fields.Select(field => new
         {
             field.Key.WorkspaceId, field.Key.LibraryId, field.Key.EntityType, field.Key.EntityId, field.Key.Field,
-            field.Candidates, field.IsConflict
+            field.Candidates, field.IsConflict, field.IsSuppressed
         }).ToArray();
 
         await using var module = await js.InvokeAsync<IJSObjectReference>("import", "./js/indexedDb.js");

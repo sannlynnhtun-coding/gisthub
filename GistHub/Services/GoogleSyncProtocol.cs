@@ -126,7 +126,15 @@ public static class GoogleSyncProtocol
                     Array.AsReadOnly(candidates), forceConflict || values > 1);
             }
         }
-        return new(ordered.AsReadOnly(), fields.OrderBy(field => field.Key.EntityType, StringComparer.Ordinal)
+        var deletedCollections = fields.Where(field => field.Key.EntityType == "collection"
+            && field.Key.Field == "$lifecycle" && !field.IsConflict
+            && field.Candidates.All(candidate => candidate.Kind == "delete" || candidate.Value.ValueKind == JsonValueKind.False))
+            .Select(field => field.Key.EntityId).ToHashSet(StringComparer.Ordinal);
+        var projection = fields.Select(field => field.Key.EntityType == "assignment" && field.Key.Field == "present"
+            && deletedCollections.Contains(GoogleSyncImportService.AssignmentCollectionId(field.Key.EntityId))
+                ? field with { IsSuppressed = true } : field);
+
+        return new(ordered.AsReadOnly(), projection.OrderBy(field => field.Key.EntityType, StringComparer.Ordinal)
             .ThenBy(field => field.Key.EntityId, StringComparer.Ordinal).ThenBy(field => field.Key.Field, StringComparer.Ordinal)
             .ToList().AsReadOnly());
     }
@@ -164,6 +172,9 @@ public static class GoogleSyncProtocol
 
         if (op.Kind != "delete" && op.Field is "displayName" or "displayLabel")
             GoogleSyncValidation.ValidateLabel(op.Value.GetString()!);
+
+        if (op.EntityType == "assignment")
+            GoogleSyncImportService.AssignmentCollectionId(op.EntityId);
     }
 
     private static void Write(JsonElement element, StringBuilder output)

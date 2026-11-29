@@ -70,6 +70,25 @@ static class GoogleSyncImportTests
         Check(membershipPlan.Operations.Single(op => op.EntityType == "assignment").EntityId ==
             GoogleSyncImportService.AssignmentKey(missingId, "other-reading"), "assignment follows selected collection alias");
         Check(membershipPlan.Operations.Single(op => op.EntityType == "localTag").EntityId == tagKey, "tag key survives import");
+        var assigned = membershipPlan.Operations.Single(op => op.EntityType == "assignment");
+        var collection = membershipPlan.Operations.Single(op => op.EntityType == "collection");
+        var deleted = deletion with
+        {
+            WorkspaceId = destination.WorkspaceId, EntityId = collection.EntityId, ParentIds = [collection.OpId]
+        };
+        var hidden = GoogleSyncProtocol.Replay(new[] { collection, assigned, deleted }.Select(GoogleSyncProtocol.Encode), destination);
+        var hiddenAssignment = hidden.Fields.Single(field => field.Key.EntityType == "assignment");
+        Check(hiddenAssignment.IsSuppressed && hiddenAssignment.Candidates.Single().Value.GetBoolean(),
+            "collection deletion hides membership without destroying its candidate");
+        var restoredCollection = deleted with
+        {
+            OpId = "50000000-0000-4000-8000-000000000011", Kind = "resolve",
+            ParentIds = [deleted.OpId], Value = JsonSerializer.SerializeToElement(true)
+        };
+        var restoredReplay = GoogleSyncProtocol.Replay(new[] { collection, assigned, deleted, restoredCollection }
+            .Select(GoogleSyncProtocol.Encode), destination);
+        Check(!restoredReplay.Fields.Single(field => field.Key.EntityType == "assignment").IsSuppressed,
+            "restoring the collection reveals retained membership");
         GoogleSyncImportService.RequireCurrentPreview(preview.Digest, preview);
         Reject(() => GoogleSyncImportService.RequireCurrentPreview(preview.Digest,
             GoogleSyncImportService.Preview(source, destination, local, [remote])));

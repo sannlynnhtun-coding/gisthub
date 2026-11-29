@@ -47,6 +47,6 @@ public sealed record GoogleSyncFieldKey(string WorkspaceId, string LibraryId, st
     string EntityId, string Field);
 public sealed record GoogleSyncCandidate(string OpId, string Kind, JsonElement Value);
 public sealed record GoogleSyncFieldState(GoogleSyncFieldKey Key,
-    IReadOnlyList<GoogleSyncCandidate> Candidates, bool IsConflict);
+    IReadOnlyList<GoogleSyncCandidate> Candidates, bool IsConflict, bool IsSuppressed = false);
 public sealed record GoogleSyncReplayResult(IReadOnlyList<GoogleSyncOperation> Operations,
     IReadOnlyList<GoogleSyncFieldState> Fields);
