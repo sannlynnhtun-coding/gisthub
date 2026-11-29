@@ -108,6 +108,116 @@ export async function initDb() {
     return true;
 }
 
+async function syncTransaction(stores, work) {
+    const db = await openDb();
+    try {
+        await new Promise((resolve, reject) => {
+            const transaction = db.transaction(stores, "readwrite");
+            let failure;
+            const step = action => {
+                try {
+                    action();
+                } catch (error) {
+                    failure = error;
+                    transaction.abort();
+                }
+            };
+            transaction.oncomplete = resolve;
+            transaction.onabort = () => reject(failure ?? transaction.error ?? new Error("Sync transaction aborted."));
+            step(() => work(transaction, step));
+        });
+    } finally {
+        db.close();
+    }
+}
+
+function preserveOperation(journal, row, step, onNew = () => {}) {
+    const request = journal.get([row.workspaceId, row.libraryId, row.opId]);
+    request.onsuccess = () => step(() => {
+        if (!request.result) {
+            journal.add(row);
+            onNew();
+        } else if (request.result.payloadHash !== row.payloadHash || request.result.payloadJson !== row.payloadJson) {
+            throw new Error("A sync operation ID already has different content.");
+        }
+    });
+}
+
+function requireConnection(transaction, connectionId, scope, step, action) {
+    const request = transaction.objectStore("syncConnections").get(connectionId);
+    request.onsuccess = () => step(() => {
+        const connection = request.result;
+        if (!connection || connection.identity.githubUserId !== scope.libraryId ||
+            connection.identity.workspaceId !== scope.workspaceId) {
+            throw new Error("The original sync connection does not match the operation scope.");
+        }
+        action(connection);
+    });
+}
+
+export async function commitSyncEdit(metadata, connectionId, row) {
+    await syncTransaction(["scopedMetadata", "syncConnections", "syncJournal", "syncOutbox"], (transaction, step) => {
+        const projection = transaction.objectStore("scopedMetadata");
+        if (!connectionId) {
+            if (row) throw new Error("A transport operation requires a connection.");
+            projection.put(metadata);
+            return;
+        }
+        if (!row || ["libraryId", "entityType", "entityId", "field"].some(key => row[key] !== metadata[key])) {
+            throw new Error("The local edit does not match the operation.");
+        }
+        requireConnection(transaction, connectionId, row, step, connection => {
+            preserveOperation(transaction.objectStore("syncJournal"), row, step, () => {
+                projection.put(metadata);
+                transaction.objectStore("syncOutbox").add({
+                    connectionId, opId: row.opId, origin: connection.identity,
+                    operation: { opId: row.opId, payloadHash: row.payloadHash, payloadJson: row.payloadJson },
+                    status: "pending", attempts: 0
+                });
+            });
+        });
+    });
+    globalThis.dispatchEvent?.(new Event("gisthub-sync-committed"));
+}
+
+export async function commitSyncReplay(connectionId, scope, generation, rows, fields) {
+    await syncTransaction(["scopedMetadata", "syncConnections", "syncJournal", "syncConflicts", "syncOutbox"], (transaction, step) => {
+        requireConnection(transaction, connectionId, scope, step, connection => {
+            const journal = transaction.objectStore("syncJournal");
+            const outbox = transaction.objectStore("syncOutbox");
+            for (const row of rows) {
+                if (row.libraryId !== scope.libraryId || row.workspaceId !== scope.workspaceId) throw new Error("Wrong replay scope.");
+                preserveOperation(journal, row, step);
+                const request = outbox.get([connectionId, row.opId]);
+                request.onsuccess = () => step(() => {
+                    const pending = request.result;
+                    if (pending && pending.operation.payloadHash === row.payloadHash &&
+                        pending.operation.payloadJson === row.payloadJson) outbox.put({ ...pending, status: "acknowledged" });
+                });
+            }
+            const conflicts = transaction.objectStore("syncConflicts");
+            const projection = transaction.objectStore("scopedMetadata");
+            const observed = new Set(rows.map(row => row.opId));
+            for (const field of fields) {
+                if (field.libraryId !== scope.libraryId || field.workspaceId !== scope.workspaceId) throw new Error("Wrong replay field scope.");
+                const key = [field.workspaceId, field.libraryId, field.entityType, field.entityId, field.field];
+                const request = journal.index("byField").getAll(key);
+                request.onsuccess = () => step(() => {
+                    if (request.result.some(row => !observed.has(row.opId))) return;
+                    if (field.isConflict) conflicts.put(field);
+                    else conflicts.delete(key);
+                    if (!field.isConflict && field.candidates.length > 0 &&
+                        connection.status === "connected" && connection.generation === generation) {
+                        const { libraryId, entityType, entityId, field: name } = field;
+                        projection.put({ libraryId, entityType, entityId, field: name, value: field.candidates[0].value });
+                    }
+                });
+            }
+        });
+    });
+    globalThis.dispatchEvent?.(new Event("gisthub-sync-committed"));
+}
+
 export async function saveItem(storeName, item) {
     let changed = false;
     await runTransaction(storeName, "readwrite", store => {

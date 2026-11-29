@@ -81,6 +81,40 @@ async function checkStorage(fixture, name) {
   upgraded.close();
   checks.push('production upgrade code preserves the copied v4 fixture and recovers from a blocked tab');
 
+  const libraryId = '9007199254740993';
+  const scope = { libraryId, workspaceId: 'original' };
+  const key = { libraryId, entityType: 'bookmark', entityId: fixture.expected.metadataOnlyReference, field: 'present' };
+  const connection = { connectionId: 'fixture-origin', identity: { githubUserId: libraryId, workspaceId: scope.workspaceId }, status: 'disconnected', generation: 1 };
+  await app.saveItem('syncConnections', connection);
+  const row = { ...key, ...scope, opId: 'local', payloadHash: 'local-hash', payloadJson: 'local-body' };
+  await app.commitSyncEdit({ ...key, value: true }, connection.connectionId, row);
+  await app.commitSyncEdit({ ...key, value: true }, connection.connectionId, row);
+  const appPending = await app.getAllItems('syncOutbox');
+  equal(appPending.length, 1, 'Production retry duplicated outbox');
+  equal(appPending[0].origin, connection.identity, 'Production outbox lost disconnected origin');
+  const incomingRow = { ...row, opId: 'remote', payloadHash: 'remote-hash', payloadJson: 'remote-body' };
+  const corrupt = { ...row, payloadHash: 'bad' };
+  try {
+    await app.commitSyncReplay(connection.connectionId, scope, 1, [incomingRow, row, corrupt], []);
+    throw new Error('Corrupt replay unexpectedly succeeded');
+  } catch (error) {
+    check(/different content/.test(error.message), 'Unexpected production rollback error');
+  }
+  equal((await app.getAllItems('syncJournal')).map(entry => entry.opId), ['local'], 'Aborted replay left a journal entry');
+  equal((await app.getAllItems('syncOutbox'))[0].status, 'pending', 'Aborted replay acknowledged a pending operation');
+  const field = { ...key, ...scope, isConflict: false, candidates: [{ value: false }] };
+  await app.commitSyncReplay(connection.connectionId, scope, 1, [incomingRow, row], [field]);
+  equal((await app.getAllItems('syncOutbox')).map(entry => [entry.opId, entry.status]), [['local', 'acknowledged']], 'Replay echoed or did not acknowledge');
+  equal((await app.getAllItems('scopedMetadata'))[0].value, true, 'Disconnected replay changed active projection');
+  await app.saveItem('syncConnections', { ...connection, status: 'connected', generation: 2 });
+  await app.commitSyncReplay(connection.connectionId, scope, 1, [row, incomingRow], [field]);
+  equal((await app.getAllItems('scopedMetadata'))[0].value, true, 'Stale replay changed active projection');
+  await app.commitSyncReplay(connection.connectionId, scope, 2, [incomingRow], [field]);
+  equal((await app.getAllItems('scopedMetadata'))[0].value, true, 'Incomplete replay overwrote a local edit');
+  await app.commitSyncReplay(connection.connectionId, scope, 2, [row, incomingRow], [field]);
+  equal((await app.getAllItems('scopedMetadata'))[0].value, false, 'Current replay was not applied');
+  checks.push('production edit and replay verify immutable retries, rollback, acknowledgement without echo and generation-scoped projection');
+
   const legacy = await result(open(indexedDB, fixture.databaseVersion, seedLegacy));
   const frame = document.createElement('iframe');
   const loaded = new Promise(resolve => { frame.onload = resolve; });
@@ -88,6 +122,15 @@ async function checkStorage(fixture, name) {
   document.body.append(frame);
   await loaded;
   const peerFactory = frame.contentWindow.indexedDB;
+  const peerApp = await frame.contentWindow.loadFixtureStorage();
+  const concurrent = ['one', 'two'].map(opId => ({ ...row, opId, field: 'position', payloadJson: opId }));
+  await Promise.all(concurrent.map((operation, index) =>
+    (index === 0 ? app : peerApp).commitSyncEdit({ ...key, field: 'position', value: operation.opId }, connection.connectionId, operation)));
+  const reopenedApp = await result(indexedDB.open('GistHubDB'));
+  const saved = await result(reopenedApp.transaction('syncOutbox').objectStore('syncOutbox').getAll());
+  equal(saved.map(entry => entry.opId), ['local', 'one', 'two'], 'Production cross-context writes did not survive reopening');
+  reopenedApp.close();
+  checks.push('production cross-context edits retain both operations after reopening');
 
   const abortedUpgrade = open(peerFactory, 5, (db, transaction) => {
     db.createObjectStore('rolledBack');
@@ -218,7 +261,7 @@ const server = http.createServer(async (request, response) => {
     return response.end(appModule);
   }
   response.setHeader('Content-Type', 'text/html; charset=utf-8');
-  if (request.url === '/peer') return response.end('<title>Fixture peer</title>');
+  if (request.url === '/peer') return response.end("<title>Fixture peer</title><script>window.loadFixtureStorage = () => import('/indexedDb.js');</script>");
   response.end(`<!doctype html><body><script type="module">
     try {
       const checks = await (${checkStorage})(${JSON.stringify(fixture).replaceAll('<', '\\u003c')}, ${JSON.stringify(database)});
@@ -238,7 +281,7 @@ try {
   child.once('exit', code => fail(new Error('Chromium exited before the fixture completed: '+code)));
   timeout = setTimeout(() => fail(new Error('Timed out waiting for storage fixture results')), 30000);
   for (const check of await completion) console.log('PASS: '+check);
-  console.log('App upgrade verified. The reference transaction cases remain pending integration with T010.');
+  console.log('App upgrade and transaction entry points verified using a disposable browser profile.');
 } finally {
   clearTimeout(timeout);
   if (child && child.exitCode === null && child.pid) {

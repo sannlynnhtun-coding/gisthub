@@ -15,6 +15,7 @@ var githubApiBaseUrl = builder.HostEnvironment.IsDevelopment() || new Uri(builde
 builder.Services.AddScoped<IGithubService>(sp =>
     new GithubService(sp.GetRequiredService<HttpClient>(), githubApiBaseUrl, sp.GetRequiredService<Microsoft.JSInterop.IJSRuntime>()));
 builder.Services.AddScoped<IStorageService, IndexedDbService>();
+builder.Services.AddScoped<GoogleSyncStore>();
 builder.Services.AddScoped<GistSearchService>();
 builder.Services.AddScoped<GistSyncService>();
 builder.Services.AddScoped<DiagramGistService>();
