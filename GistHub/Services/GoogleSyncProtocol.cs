@@ -28,11 +28,13 @@ public static class GoogleSyncProtocol
             ParentIds = operation.ParentIds.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray()
         };
         var body = Canonicalize(JsonSerializer.Serialize(normalized));
+        GoogleSyncValidation.ValidateOperationSize(body);
         return new(operation.OpId, Hash(body), body);
     }
 
     public static GoogleSyncOperation Decode(GoogleSyncEnvelope envelope, GoogleSyncScope scope)
     {
+        GoogleSyncValidation.ValidateOperationSize(envelope.PayloadJson);
         var canonical = Canonicalize(envelope.PayloadJson);
         if (canonical != envelope.PayloadJson || Hash(canonical) != envelope.PayloadHash)
             throw new InvalidDataException("Noncanonical body or digest mismatch.");
@@ -159,6 +161,9 @@ public static class GoogleSyncProtocol
             || op.DisplayTime is not null && !DateTimeOffset.TryParse(op.DisplayTime, CultureInfo.InvariantCulture,
                 DateTimeStyles.RoundtripKind, out _))
             throw new InvalidDataException("Unsupported field or value.");
+
+        if (op.Kind != "delete" && op.Field is "displayName" or "displayLabel")
+            GoogleSyncValidation.ValidateLabel(op.Value.GetString()!);
     }
 
     private static void Write(JsonElement element, StringBuilder output)
