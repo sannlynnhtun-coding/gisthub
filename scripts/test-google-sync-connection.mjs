@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 const source = await readFile(new URL('../GistHub/wwwroot/js/googleSheetsSync.js', import.meta.url), 'utf8');
-const { authorize, clearAuthorization, pickSpreadsheet, validateSpreadsheet } = await import(
+const { appendConfirmedImport, authorize, clearAuthorization, pickSpreadsheet, validateSpreadsheet } = await import(
   'data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
 
 const options = { clientId: 'fixture.apps.googleusercontent.com', projectNumber: '123', pickerApiKey: 'fixture-key' };
@@ -76,7 +76,36 @@ try {
   oauthOutcome = config => config.callback({ access_token: 'fixture-token', expires_in: 0 });
   await assert.rejects(authorize(options), /expiry/i);
   assert(fetches.every(([, method]) => method === 'GET'), 'Authorization or selection wrote remote merge data');
+
+  oauthOutcome = config => config.callback({ access_token: 'fixture-token', expires_in: 3600 });
+  await authorize(options);
+  const connection = validateSpreadsheet(file, manifest, header, 'fixture-owner', '9007199254740993');
+  const journal = [];
+  let writes = 0;
+  globalThis.fetch = async (url, request) => {
+    assert.equal(request.headers.Authorization, 'Bearer fixture-token');
+    if (request.method === 'POST') {
+      assert.match(url, /:append\?valueInputOption=RAW&insertDataOption=INSERT_ROWS$/);
+      writes++;
+      journal.push(...JSON.parse(request.body).values);
+      throw new TypeError('Synthetic dropped append response');
+    }
+    return Response.json({ values: journal });
+  };
+  const makeRow = async (opId, parentIds) => {
+    const json = JSON.stringify({ opId, parentIds, workspaceId: connection.workspaceId, libraryId: connection.githubUserId });
+    const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(json));
+    return [opId, Buffer.from(hash).toString('hex'), json];
+  };
+  const parent = await makeRow('parent', []);
+  const child = await makeRow('child', ['parent']);
+  await assert.rejects(appendConfirmedImport(connection, [child]), /parent-first/);
+  assert.equal(writes, 0);
+  assert.deepEqual(await appendConfirmedImport(connection, [parent, child]), ['parent', 'child']);
+  assert.deepEqual(await appendConfirmedImport(connection, [parent, child]), ['parent', 'child']);
+  assert.equal(writes, 1, 'Verified retry must avoid appending twice');
   console.log('PASS: fixture OAuth and Picker outcomes, stable identity, spreadsheet scope and read-only selection.');
+  console.log('PASS: confirmed append enforces parent order and reconciles a dropped response without duplicate writes.');
 } finally {
   globalThis.fetch = originalFetch;
   delete globalThis.localStorage;

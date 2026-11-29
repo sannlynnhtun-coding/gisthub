@@ -76,13 +76,110 @@ function requireSession(current) {
 }
 
 async function getGoogleJson(url, current) {
+    return googleJson(url, current);
+}
+
+async function googleJson(url, current, request = {}) {
     requireSession(current);
-    const response = await fetch(url, { headers: { Authorization: "Bearer " + current.token } });
+    const response = await fetch(url, {
+        ...request,
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + current.token },
+        signal: AbortSignal.timeout(30000)
+    });
     if (response.status === 401 && current === session) clearAuthorization();
     if (!response.ok) throw new Error("Google request failed (HTTP " + response.status + ").");
     const result = await response.json();
     requireSession(current);
     return result;
+}
+
+export async function appendConfirmedImport(connection, rows) {
+    const current = session;
+    requireSession(current);
+    if (current.permissionId !== connection.googlePermissionId || !/^[\w-]+$/.test(connection.spreadsheetId ?? ""))
+        throw new Error("The selected spreadsheet does not match this authorization.");
+
+    const endpoint = "https://sheets.googleapis.com/v4/spreadsheets/" + connection.spreadsheetId + "/values/";
+    const encoder = new TextEncoder();
+    const byteLimit = 10 * 1024 * 1024;
+    const hash = async json => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(json))),
+        byte => byte.toString(16).padStart(2, "0")).join("");
+    async function verify([id, digest, json]) {
+        if (typeof json !== "string" || encoder.encode(json).length > 20 * 1024 || await hash(json) !== digest)
+            throw new Error("Invalid sync operation hash or size.");
+        const operation = JSON.parse(json);
+        if (operation.opId !== id || operation.libraryId !== connection.githubUserId ||
+            operation.workspaceId !== connection.workspaceId || !Array.isArray(operation.parentIds)) {
+            throw new Error("Sync operation was outside the selected spreadsheet scope.");
+        }
+        return operation;
+    }
+    async function readJournal() {
+        const operations = new Map();
+        let physicalRows = 0;
+        let bytes = 0;
+        for (let start = 2; start <= 100002; start += 500) {
+            const range = encodeURIComponent("Operations!A" + start + ":C" + (start + 499));
+            const { values = [] } = await getGoogleJson(endpoint + range + "?valueRenderOption=UNFORMATTED_VALUE", current);
+            physicalRows += values.length;
+            for (const row of values) {
+                const operation = await verify(row);
+                const existing = operations.get(row[0]);
+                if (existing && existing.row[2] !== row[2]) throw new Error("Sync operation ID collision.");
+                if (!existing) {
+                    bytes += encoder.encode(row[2]).length;
+                    operations.set(row[0], { operation, row });
+                }
+            }
+            if (values.length < 500) {
+                for (const { operation } of operations.values()) {
+                    if (operation.parentIds.some(id => !operations.has(id)))
+                        throw new Error("Sync journal contains an unverified parent.");
+                }
+                return { operations, physicalRows, bytes };
+            }
+        }
+        throw new Error("Sync journal exceeds the read-back safety limit.");
+    }
+
+    if (!Array.isArray(rows) || rows.length > 100) throw new Error("Confirmed import batch exceeds the row limit.");
+    const before = await readJournal();
+    const available = new Set(before.operations.keys());
+    const missing = [];
+    let extraBytes = 0;
+    for (const row of rows) {
+        const operation = await verify(row);
+        const existing = before.operations.get(row[0]);
+        if (existing) {
+            if (existing.row[2] !== row[2]) throw new Error("Sync operation ID collision.");
+            continue;
+        }
+        if (available.has(row[0]) || operation.parentIds.some(id => !available.has(id)))
+            throw new Error("Confirmed batches require unique IDs and parent-first ordering.");
+        available.add(row[0]);
+        missing.push(row);
+        extraBytes += encoder.encode(row[2]).length;
+    }
+
+    if (missing.length === 0) return rows.map(row => row[0]);
+    if (before.operations.size >= 20000 || before.bytes >= byteLimit || before.physicalRows >= 25000 ||
+        available.size > 20000 || before.bytes + extraBytes > byteLimit || before.physicalRows + missing.length > 25000) {
+        throw new Error("Sync capacity reached. Pending operations were retained.");
+    }
+    const body = JSON.stringify({ values: missing });
+    if (encoder.encode(body).length > 256 * 1024) throw new Error("Confirmed import batch exceeds the encoded request limit.");
+
+    let appendFailure;
+    try {
+        await googleJson(endpoint + encodeURIComponent("Operations!A:C") +
+            ":append?valueInputOption=RAW&insertDataOption=INSERT_ROWS", current, { method: "POST", body });
+    } catch (error) {
+        appendFailure = error;
+    }
+    const after = await readJournal();
+    if (rows.some(row => after.operations.get(row[0])?.row[2] !== row[2]))
+        throw appendFailure ?? new Error("Import append has not been verified. Pending operations were retained.");
+    return rows.map(row => row[0]);
 }
 
 export function clearAuthorization() {
