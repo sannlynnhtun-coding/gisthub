@@ -7,7 +7,8 @@ namespace GistHub.Services;
 
 public sealed record GoogleSyncImportPreview(string Digest, int ConflictingFields);
 public sealed record GoogleSyncImportAlias(string SourceId, string DestinationId);
-public sealed record GoogleSyncMergeConfirmation(string PreviewDigest, IReadOnlyDictionary<string, string> Aliases);
+public sealed record GoogleSyncMergeConfirmation(string PreviewDigest, IReadOnlyDictionary<string, string> Aliases,
+    IReadOnlyList<string>? SelectedCandidates = null);
 public sealed record GoogleSyncImportShape(IReadOnlyList<GoogleSyncImportAlias> AliasChoices,
     IReadOnlyList<string> MissingGists, int OverlappingFields);
 public sealed record GoogleSyncImportPlan(IReadOnlyList<GoogleSyncOperation> Operations,
@@ -16,6 +17,9 @@ public sealed record GoogleSyncImportPlan(IReadOnlyList<GoogleSyncOperation> Ope
 public static class GoogleSyncImportService
 {
     private static readonly Guid ImportNamespace = Guid.Parse("b0ae3617-19b0-5bc4-a042-ec919d443863");
+
+    internal static string StableImportId(params string[] parts) =>
+        CreateImportId(GoogleSyncProtocol.Canonicalize(JsonSerializer.Serialize(parts))).ToString("D");
 
     public static string AssignmentKey(string gistId, string collectionId) => EncodePair(gistId, collectionId);
 
@@ -149,6 +153,59 @@ public static class GoogleSyncImportService
             ParentIds = candidates.Select(candidate => candidate.OpId).Distinct(StringComparer.Ordinal)
                 .Order(StringComparer.Ordinal).ToArray()
         };
+    }
+
+    public static GoogleSyncImportPlan IncludeResolutions(GoogleSyncImportPlan plan, Guid receiptId,
+        IReadOnlyList<GoogleSyncOperation> local, IReadOnlyList<GoogleSyncOperation> remote,
+        IReadOnlyList<string> selections, GoogleSyncScope destination)
+    {
+        var operations = plan.Operations.ToList();
+        var mapping = new Dictionary<string, string>(plan.SourceCandidateMap, StringComparer.Ordinal);
+        foreach (var group in SelectableConflicts(local, remote))
+        {
+            var chosen = group.Where(candidate => selections.Contains(candidate.OpId)).ToArray();
+            if (chosen.Length == 0) continue;
+            if (chosen.Length != 1) throw new InvalidDataException("Choose one value per sync conflict.");
+
+            GoogleSyncOperation DestinationCandidate(GoogleSyncOperation candidate) =>
+                mapping.TryGetValue(candidate.OpId, out var importedId)
+                    ? plan.Operations.Single(operation => operation.OpId == importedId)
+                    : candidate;
+
+            var selected = DestinationCandidate(chosen[0]);
+            var displayed = group.Select(DestinationCandidate).ToArray();
+            if (displayed.Any(candidate => candidate.EntityId != selected.EntityId))
+                throw new InvalidDataException("The alias changed a conflict. Leave it unresolved and review it after merge.");
+            var name = GoogleSyncProtocol.Canonicalize(JsonSerializer.Serialize(new[]
+                { "resolution", receiptId.ToString("D"), destination.WorkspaceId, selected.OpId }));
+            var resolution = Resolve(selected with { OpId = CreateImportId(name).ToString("D") }, selected, displayed);
+            operations.Add(resolution);
+            mapping.Add("resolution:" + chosen[0].OpId, resolution.OpId);
+        }
+
+        if (mapping.Keys.Count(key => key.StartsWith("resolution:", StringComparison.Ordinal)) != selections.Count)
+            throw new InvalidDataException("A selected conflict was not present in the preview.");
+
+        return new(operations, mapping);
+    }
+
+    public static IReadOnlyList<GoogleSyncOperation[]> SelectableConflicts(IEnumerable<GoogleSyncOperation> local,
+        IEnumerable<GoogleSyncOperation> remote)
+    {
+        return local.Concat(remote)
+            .Where(operation => operation.Field != "$lifecycle" && operation.Kind != "delete")
+            .GroupBy(operation => (operation.EntityType, operation.EntityId, operation.Field))
+            .Where(group => group.Select(operation => GoogleSyncProtocol.Canonicalize(operation.Value.GetRawText()))
+                .Distinct(StringComparer.Ordinal).Skip(1).Any())
+            .Select(group => group.DistinctBy(operation => operation.OpId).ToArray()).ToArray();
+    }
+
+    public static IReadOnlyList<GoogleSyncOperation> CurrentCandidates(GoogleSyncScope scope, IEnumerable<GoogleSyncOperation> operations)
+    {
+        var replay = GoogleSyncProtocol.Replay(operations.Select(GoogleSyncProtocol.Encode), scope);
+        var ids = replay.Fields.Where(field => field.Key.Field != "$lifecycle")
+            .SelectMany(field => field.Candidates).Select(candidate => candidate.OpId).ToHashSet(StringComparer.Ordinal);
+        return replay.Operations.Where(operation => ids.Contains(operation.OpId)).ToArray();
     }
 
     private static bool IsCollectionName(GoogleSyncOperation operation) =>

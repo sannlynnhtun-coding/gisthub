@@ -272,40 +272,59 @@ export async function commitSyncEdit(metadata, connectionId, row) {
     globalThis.dispatchEvent?.(new Event("gisthub-sync-committed"));
 }
 
-export async function commitSyncReplay(connectionId, scope, generation, rows, fields) {
+export async function commitSyncReplay(connectionId, scope, generation, rows, fields, activate = false, expectedActiveId = null) {
     await syncTransaction(["scopedMetadata", "syncConnections", "syncJournal", "syncConflicts", "syncOutbox"], (transaction, step) => {
         requireConnection(transaction, connectionId, scope, step, connection => {
-            const journal = transaction.objectStore("syncJournal");
-            const outbox = transaction.objectStore("syncOutbox");
-            for (const row of rows) {
-                if (row.libraryId !== scope.libraryId || row.workspaceId !== scope.workspaceId) throw new Error("Wrong replay scope.");
-                preserveOperation(journal, row, step);
-                const request = outbox.get([connectionId, row.opId]);
-                request.onsuccess = () => step(() => {
-                    const pending = request.result;
-                    if (pending && pending.operation.payloadHash === row.payloadHash &&
-                        pending.operation.payloadJson === row.payloadJson) outbox.put({ ...pending, status: "acknowledged" });
-                });
+            const apply = connection => {
+                const journal = transaction.objectStore("syncJournal");
+                const outbox = transaction.objectStore("syncOutbox");
+                for (const row of rows) {
+                    if (row.libraryId !== scope.libraryId || row.workspaceId !== scope.workspaceId) throw new Error("Wrong replay scope.");
+                    preserveOperation(journal, row, step);
+                    const request = outbox.get([connectionId, row.opId]);
+                    request.onsuccess = () => step(() => {
+                        const pending = request.result;
+                        if (pending && pending.operation.payloadHash === row.payloadHash &&
+                            pending.operation.payloadJson === row.payloadJson) outbox.put({ ...pending, status: "acknowledged" });
+                    });
+                }
+                const conflicts = transaction.objectStore("syncConflicts");
+                const projection = transaction.objectStore("scopedMetadata");
+                const observed = new Set(rows.map(row => row.opId));
+                for (const field of fields) {
+                    if (field.libraryId !== scope.libraryId || field.workspaceId !== scope.workspaceId) throw new Error("Wrong replay field scope.");
+                    const key = [field.workspaceId, field.libraryId, field.entityType, field.entityId, field.field];
+                    const request = journal.index("byField").getAll(key);
+                    request.onsuccess = () => step(() => {
+                        if (request.result.some(row => !observed.has(row.opId))) return;
+                        if (field.isConflict) conflicts.put(field);
+                        else conflicts.delete(key);
+                        if ((field.isSuppressed || !field.isConflict) && field.candidates.length > 0 &&
+                            connection.status === "connected" && (activate || connection.generation === generation)) {
+                            const { libraryId, entityType, entityId, field: name } = field;
+                            projection.put({ libraryId, entityType, entityId, field: name,
+                                value: field.isSuppressed ? false : field.candidates[0].value });
+                        }
+                    });
+                }
+            };
+            if (!activate) {
+                apply(connection);
+                return;
             }
-            const conflicts = transaction.objectStore("syncConflicts");
-            const projection = transaction.objectStore("scopedMetadata");
-            const observed = new Set(rows.map(row => row.opId));
-            for (const field of fields) {
-                if (field.libraryId !== scope.libraryId || field.workspaceId !== scope.workspaceId) throw new Error("Wrong replay field scope.");
-                const key = [field.workspaceId, field.libraryId, field.entityType, field.entityId, field.field];
-                const request = journal.index("byField").getAll(key);
-                request.onsuccess = () => step(() => {
-                    if (request.result.some(row => !observed.has(row.opId))) return;
-                    if (field.isConflict) conflicts.put(field);
-                    else conflicts.delete(key);
-                    if ((field.isSuppressed || !field.isConflict) && field.candidates.length > 0 &&
-                        connection.status === "connected" && connection.generation === generation) {
-                        const { libraryId, entityType, entityId, field: name } = field;
-                        projection.put({ libraryId, entityType, entityId, field: name,
-                            value: field.isSuppressed ? false : field.candidates[0].value });
-                    }
-                });
-            }
+
+            const connections = transaction.objectStore("syncConnections");
+            const request = connections.getAll();
+            request.onsuccess = () => step(() => {
+                const active = request.result.find(item => item.identity.githubUserId === scope.libraryId && item.status === "connected");
+                if ((active?.connectionId ?? null) !== expectedActiveId || connection.generation !== generation)
+                    throw new Error("The active sync connection changed during the merge.");
+                if (active && active.connectionId !== connectionId)
+                    connections.put({ ...active, status: "disconnected", generation: active.generation + 1 });
+                const next = { ...connection, status: "connected", generation: generation + 1 };
+                connections.put(next);
+                apply(next);
+            });
         });
     });
     globalThis.dispatchEvent?.(new Event("gisthub-sync-committed"));

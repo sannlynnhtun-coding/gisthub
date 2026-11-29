@@ -5,7 +5,7 @@
 @if (Preview is not null && Shape is not null && Snapshot is not null)
 {
     <GoogleSyncMergePreview Preview="Preview" Shape="Shape" SourceCount="@Snapshot.Local.Count"
-                            Appearance="@Appearance" Busy="@Busy" OnConfirm="ConfirmAsync" OnCancel="Cancel" />
+                            Appearance="@Appearance" Conflicts="@Conflicts" Busy="@Busy" OnConfirm="ConfirmAsync" OnCancel="Cancel" />
 }
 @if (Error is not null)
 {
@@ -24,17 +24,33 @@
     private GoogleSyncImportPreview? Preview;
     private GoogleSyncImportShape? Shape;
     private IReadOnlyList<GoogleSyncOperation> Appearance = [];
+    private IReadOnlyList<GoogleSyncOperation[]> Conflicts = [];
     private bool Busy;
     private string? Error, Status;
 
     protected override async Task OnParametersSetAsync()
     {
-        var snapshot = await ReadCurrent();
-        Snapshot = snapshot;
-        Preview = GoogleSyncImportService.Preview(snapshot.Source, snapshot.Destination, snapshot.Local, snapshot.Remote);
-        Shape = GoogleSyncImportService.Inspect(snapshot.Local, snapshot.Remote, CachedGistIds);
-        Appearance = snapshot.Local.Concat(snapshot.Remote).Where(operation => operation.EntityType == "appearance"
-            && operation.Field is "theme" or "font").ToArray();
+        try
+        {
+            var snapshot = await ReadCurrent();
+            Snapshot = snapshot;
+            Preview = GoogleSyncImportService.Preview(snapshot.Source, snapshot.Destination, snapshot.Local, snapshot.Remote);
+            Shape = GoogleSyncImportService.Inspect(snapshot.Local, snapshot.Remote, CachedGistIds);
+            Conflicts = GoogleSyncImportService.SelectableConflicts(snapshot.Local,
+                GoogleSyncImportService.CurrentCandidates(snapshot.Destination, snapshot.Remote));
+            Appearance = snapshot.Local.Concat(snapshot.Remote).Where(operation => operation.EntityType == "appearance"
+                && operation.Field is "theme" or "font").ToArray();
+        }
+        catch (InvalidDataException error)
+        {
+            Preview = null;
+            Error = error.Message;
+        }
+        catch (Microsoft.JSInterop.JSException)
+        {
+            Preview = null;
+            Error = "The selected spreadsheet could not be read. Check Google authorization and choose the file again.";
+        }
     }
 
     private async Task ConfirmAsync(GoogleSyncMergeConfirmation confirmation)

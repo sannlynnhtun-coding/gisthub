@@ -153,6 +153,26 @@ async function checkStorage(fixture, name) {
   equal(savedReceipt.sourceCandidateMap, receipt.sourceCandidateMap, 'Receipt retry changed source provenance');
   checks.push('production import receipt retry preserves provenance and unions verified progress');
 
+  const confirmedIdentity = { ...identity, spreadsheetId: 'confirmed-sheet', workspaceId: 'verified-workspace' };
+  const target = await app.stageSyncConnection('verified', confirmedIdentity);
+  const verifiedScope = { libraryId, workspaceId: confirmedIdentity.workspaceId };
+  const verifiedRow = { ...incomingRow, ...verifiedScope };
+  const verifiedField = { ...field, ...verifiedScope, candidates: [{ value: true }] };
+  try {
+    await app.commitSyncReplay(target.connectionId, verifiedScope, target.generation, [verifiedRow],
+      [{ ...verifiedField, libraryId: '123' }], true, activated.connectionId);
+    throw new Error('Invalid verified merge unexpectedly succeeded');
+  } catch (error) {
+    check(/Wrong replay field scope/.test(error.message), 'Unexpected verified merge rollback error');
+  }
+  equal((await app.getActiveSyncConnection(libraryId)).connectionId, activated.connectionId,
+    'Invalid merge switched the active connection');
+  await app.commitSyncReplay(target.connectionId, verifiedScope, target.generation, [verifiedRow], [verifiedField],
+    true, activated.connectionId);
+  equal((await app.getActiveSyncConnection(libraryId)).connectionId, target.connectionId, 'Verified merge did not activate');
+  equal((await app.getAllItems('scopedMetadata'))[0].value, true, 'Verified merge was not projected');
+  checks.push('production verified merge applies projection and switches connection atomically');
+
   const legacy = await result(open(indexedDB, fixture.databaseVersion, seedLegacy));
   const frame = document.createElement('iframe');
   const loaded = new Promise(resolve => { frame.onload = resolve; });

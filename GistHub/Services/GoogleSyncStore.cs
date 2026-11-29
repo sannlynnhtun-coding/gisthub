@@ -72,7 +72,8 @@ public sealed class GoogleSyncStore(IJSRuntime js)
         await module.InvokeVoidAsync("commitSyncEdit", metadata, connectionId, operation is null ? null : JournalRow(operation));
     }
 
-    public async Task CommitReplayAsync(string connectionId, GoogleSyncScope scope, long generation, IEnumerable<GoogleSyncEnvelope> envelopes)
+    public async Task CommitReplayAsync(string connectionId, GoogleSyncScope scope, long generation,
+        IEnumerable<GoogleSyncEnvelope> envelopes, bool activate = false, string? expectedActiveId = null)
     {
         var replay = GoogleSyncProtocol.Replay(envelopes, scope);
         var rows = replay.Operations.Select(JournalRow).ToArray();
@@ -83,7 +84,7 @@ public sealed class GoogleSyncStore(IJSRuntime js)
         }).ToArray();
 
         await using var module = await js.InvokeAsync<IJSObjectReference>("import", "./js/indexedDb.js");
-        await module.InvokeVoidAsync("commitSyncReplay", connectionId, scope, generation, rows, fields);
+        await module.InvokeVoidAsync("commitSyncReplay", connectionId, scope, generation, rows, fields, activate, expectedActiveId);
     }
 
     private static object JournalRow(GoogleSyncOperation operation)

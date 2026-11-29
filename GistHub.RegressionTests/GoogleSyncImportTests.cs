@@ -104,6 +104,22 @@ static class GoogleSyncImportTests
             .SetEquals([choice.OpId, discovered.OpId]), "explicit resolution only consumes displayed theme candidates");
         Check(final.Fields.Single(field => field.Key.Field == "font").Candidates.Single().Value.GetString() == "roboto",
             "unrelated font proceeds while new theme conflict remains");
+        var resolvePlan = GoogleSyncImportService.IncludeResolutions(
+            new([imported[1], imported[2]], new Dictionary<string, string> { [b.OpId] = imported[1].OpId, [c.OpId] = imported[2].OpId }),
+            receipt, [b, c], [remoteTheme], [b.OpId], destination);
+        var chosenTheme = resolvePlan.Operations.Last();
+        Check(chosenTheme.Kind == "resolve" && chosenTheme.ParentIds.ToHashSet().SetEquals([remoteTheme.OpId, imported[1].OpId]),
+            "displayed choice produces a destination resolution after its imported parent");
+        var fixtureGists = JsonSerializer.Deserialize<LocalGist[]>(legacy.RootElement.GetProperty("gists").GetRawText(),
+            new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+        var legacyCandidates = GoogleSyncLegacyCandidates.Read(source, "fixture-profile", fixtureGists);
+        Check(legacyCandidates.Any(op => op.EntityType == "assignment") &&
+            legacyCandidates.All(op => !GoogleSyncProtocol.Encode(op).PayloadJson.Contains("SYNTHETIC CONTENT", StringComparison.Ordinal)),
+            "legacy merge projection excludes copied gist body content");
+        Check(legacyCandidates.All(op => op.EntityType is not ("localTag" or "appearance")), "legacy extras require opt-in");
+        var extras = GoogleSyncLegacyCandidates.Read(source, "fixture-profile", fixtureGists, true, "dark", "roboto");
+        Check(extras.Any(op => op.EntityType == "localTag") && extras.Count(op => op.EntityType == "appearance") == 2,
+            "opted-in fixture tags and appearance become preview candidates");
 
         var receiptRecord = new GoogleSyncImportReceipt(receipt.ToString("D"), "destination", preview.Digest,
             local.Zip(imported).ToDictionary(pair => pair.First.OpId, pair => pair.Second.OpId), [imported[0].OpId]);

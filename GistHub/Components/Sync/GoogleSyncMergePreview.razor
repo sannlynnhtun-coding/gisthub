@@ -18,6 +18,21 @@
         </ul>
     }
     <fieldset disabled="@Busy" class="space-y-3">
+        @foreach (var group in Conflicts)
+        {
+            var field = group[0];
+            <label class="block" @key="field.OpId">
+                @field.EntityType @field.EntityId · @field.Field
+                <select class="block" value="@Selections.GetValueOrDefault(field.OpId, "")"
+                        @onchange="change => SelectConflict(field.OpId, change.Value?.ToString())">
+                    <option value="">Keep unresolved</option>
+                    @foreach (var candidate in group)
+                    {
+                        <option value="@candidate.OpId">@candidate.Value.ToString()</option>
+                    }
+                </select>
+            </label>
+        }
         @foreach (var group in Shape.AliasChoices.GroupBy(choice => choice.SourceId))
         {
             <label class="block" @key="group.Key">
@@ -46,11 +61,13 @@
     [Parameter, EditorRequired] public GoogleSyncImportShape Shape { get; set; } = default!;
     [Parameter] public int SourceCount { get; set; }
     [Parameter] public IReadOnlyList<GoogleSyncOperation> Appearance { get; set; } = [];
+    [Parameter] public IReadOnlyList<GoogleSyncOperation[]> Conflicts { get; set; } = [];
     [Parameter] public bool Busy { get; set; }
     [Parameter] public EventCallback<GoogleSyncMergeConfirmation> OnConfirm { get; set; }
     [Parameter] public EventCallback OnCancel { get; set; }
 
     private readonly Dictionary<string, string> Aliases = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> Selections = new(StringComparer.Ordinal);
     private string? PreviousDigest;
     private bool AliasesComplete => Shape.AliasChoices.All(choice => Aliases.ContainsKey(choice.SourceId));
 
@@ -59,6 +76,13 @@
         if (PreviousDigest == Preview.Digest) return;
         PreviousDigest = Preview.Digest;
         Aliases.Clear();
+        Selections.Clear();
+    }
+
+    private void SelectConflict(string field, string? candidate)
+    {
+        if (string.IsNullOrEmpty(candidate)) Selections.Remove(field);
+        else Selections[field] = candidate;
     }
 
     private void SelectAlias(string sourceId, string? destinationId)
@@ -70,6 +94,6 @@
     }
 
     private Task ConfirmAsync() => AliasesComplete
-        ? OnConfirm.InvokeAsync(new GoogleSyncMergeConfirmation(Preview.Digest, new Dictionary<string, string>(Aliases)))
+        ? OnConfirm.InvokeAsync(new GoogleSyncMergeConfirmation(Preview.Digest, new Dictionary<string, string>(Aliases), Selections.Values.ToArray()))
         : Task.CompletedTask;
 }
