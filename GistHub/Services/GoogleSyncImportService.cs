@@ -6,10 +6,70 @@ using GistHub.Models;
 namespace GistHub.Services;
 
 public sealed record GoogleSyncImportPreview(string Digest, int ConflictingFields);
+public sealed record GoogleSyncImportAlias(string SourceId, string DestinationId);
+public sealed record GoogleSyncImportShape(IReadOnlyList<GoogleSyncImportAlias> AliasChoices,
+    IReadOnlyList<string> MissingGists, int OverlappingFields);
 
 public static class GoogleSyncImportService
 {
     private static readonly Guid ImportNamespace = Guid.Parse("b0ae3617-19b0-5bc4-a042-ec919d443863");
+
+    public static GoogleSyncImportShape Inspect(IReadOnlyList<GoogleSyncOperation> source,
+        IReadOnlyList<GoogleSyncOperation> destination, IReadOnlySet<string> cachedGistIds)
+    {
+        var destinations = destination.Where(IsCollectionName).ToLookup(
+            operation => operation.Value.GetString()!.Trim(), StringComparer.OrdinalIgnoreCase);
+        var aliases = source.Where(IsCollectionName)
+            .SelectMany(local => destinations[local.Value.GetString()!.Trim()]
+                .Where(remote => remote.EntityId != local.EntityId)
+                .Select(remote => new GoogleSyncImportAlias(local.EntityId, remote.EntityId)))
+            .Distinct().OrderBy(choice => choice.SourceId, StringComparer.Ordinal)
+            .ThenBy(choice => choice.DestinationId, StringComparer.Ordinal).ToArray();
+        var missing = source.Where(operation => operation.EntityType == "bookmark")
+            .Select(operation => operation.EntityId).Where(id => !cachedGistIds.Contains(id))
+            .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+        var localFields = source.Select(operation => (operation.EntityType, operation.EntityId, operation.Field));
+        var remoteFields = destination.Select(operation => (operation.EntityType, operation.EntityId, operation.Field));
+
+        return new(aliases, missing, localFields.Intersect(remoteFields).Count());
+    }
+
+    public static void RequireCurrentPreview(string confirmedDigest, GoogleSyncImportPreview current)
+    {
+        if (!string.Equals(confirmedDigest, current.Digest, StringComparison.Ordinal))
+            throw new InvalidDataException("The sync data changed. Refresh the merge preview before confirming.");
+    }
+
+    public static IReadOnlyList<string> RemainingCandidates(GoogleSyncImportReceipt receipt)
+    {
+        var acknowledged = receipt.AcknowledgedOperationIds.ToHashSet(StringComparer.Ordinal);
+        return receipt.SourceCandidateMap.Values.Where(id => !acknowledged.Contains(id))
+            .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+    }
+
+    public static GoogleSyncOperation Resolve(GoogleSyncOperation resolution, GoogleSyncOperation selected,
+        IEnumerable<GoogleSyncOperation> displayed)
+    {
+        var candidates = displayed.ToArray();
+        if (selected.Field == "$lifecycle" || candidates.Any(candidate => candidate.Kind == "delete") ||
+            !candidates.Any(candidate => candidate.OpId == selected.OpId &&
+                GoogleSyncProtocol.Encode(candidate) == GoogleSyncProtocol.Encode(selected)) ||
+            candidates.Any(candidate => candidate.WorkspaceId != resolution.WorkspaceId ||
+                candidate.LibraryId != resolution.LibraryId || candidate.EntityType != resolution.EntityType ||
+                candidate.EntityId != resolution.EntityId || candidate.Field != resolution.Field))
+            throw new InvalidDataException("Resolution must reference displayed candidates of the same destination field.");
+
+        return resolution with
+        {
+            Kind = "resolve", Value = selected.Value,
+            ParentIds = candidates.Select(candidate => candidate.OpId).Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.Ordinal).ToArray()
+        };
+    }
+
+    private static bool IsCollectionName(GoogleSyncOperation operation) =>
+        operation.EntityType == "collection" && operation.Field == "displayName" &&
+        operation.Value.ValueKind == JsonValueKind.String;
 
     public static GoogleSyncImportPreview Preview(GoogleSyncScope source, GoogleSyncScope destination,
         IEnumerable<GoogleSyncOperation> sourceCandidates, IEnumerable<GoogleSyncOperation> destinationCandidates)

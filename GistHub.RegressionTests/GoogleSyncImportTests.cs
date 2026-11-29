@@ -30,7 +30,47 @@ static class GoogleSyncImportTests
         Check(GoogleSyncImportService.ImportRoot(receipt, destination, a with { ParentIds = [b.OpId] }).OpId == imported[0].OpId,
             "receipt retries preserve the same operation ID and do not reuse source parents");
         Check(GoogleSyncImportService.ImportRoot(Guid.NewGuid(), destination, a).OpId != imported[0].OpId, "new receipts have new IDs");
-        Console.WriteLine("PASS: initial import preview stability, conflict retention, deletion and destination-scoped retry identity.");
+
+        using var legacy = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "Fixtures", "GoogleSheetsSync", "legacy-v4.json")));
+        var missingId = legacy.RootElement.GetProperty("expected").GetProperty("metadataOnlyReference").GetString()!;
+        var cached = legacy.RootElement.GetProperty("gists").EnumerateArray()
+            .Select(gist => gist.GetProperty("id").GetString()!).ToHashSet(StringComparer.Ordinal);
+        var missing = Operation(7, "bookmark", missingId, "present", null, source, device) with
+        {
+            Value = JsonSerializer.SerializeToElement(true)
+        };
+        var localName = a with { Value = JsonSerializer.SerializeToElement("Reading") };
+        var remoteName = remote with { EntityId = "other-reading", Value = JsonSerializer.SerializeToElement("reading") };
+        var shape = GoogleSyncImportService.Inspect([localName, missing, b, b], [remoteName, remoteTheme], cached);
+        Check(shape.AliasChoices.SequenceEqual([new GoogleSyncImportAlias("reading", "other-reading")]),
+            "normalized same-name but distinct collection IDs require an explicit alias");
+        Check(shape.MissingGists.SequenceEqual([missingId]) && shape.OverlappingFields == 1,
+            "missing gist is reported and repeat stable fields count once");
+        GoogleSyncImportService.RequireCurrentPreview(preview.Digest, preview);
+        Reject(() => GoogleSyncImportService.RequireCurrentPreview(preview.Digest,
+            GoogleSyncImportService.Preview(source, destination, local, [remote])));
+
+        var resolution = Operation(8, "appearance", "appearance", "theme", "dark", destination, device);
+        var choice = GoogleSyncImportService.Resolve(resolution, imported[1], [remoteTheme, imported[1]]);
+        Reject(() => GoogleSyncImportService.Resolve(resolution, imported[1], [remoteTheme, b]));
+        var discovered = Operation(9, "appearance", "appearance", "theme", "system", destination, device);
+        var final = GoogleSyncProtocol.Replay(new[] { remoteTheme, imported[1], imported[2], choice, discovered }
+            .Select(GoogleSyncProtocol.Encode), destination);
+        var theme = final.Fields.Single(field => field.Key.Field == "theme");
+        Check(theme.IsConflict && theme.Candidates.Select(candidate => candidate.OpId).ToHashSet()
+            .SetEquals([choice.OpId, discovered.OpId]), "explicit resolution only consumes displayed theme candidates");
+        Check(final.Fields.Single(field => field.Key.Field == "font").Candidates.Single().Value.GetString() == "roboto",
+            "unrelated font proceeds while new theme conflict remains");
+
+        var receiptRecord = new GoogleSyncImportReceipt(receipt.ToString("D"), "destination", preview.Digest,
+            local.Zip(imported).ToDictionary(pair => pair.First.OpId, pair => pair.Second.OpId), [imported[0].OpId]);
+        var restored = JsonSerializer.Deserialize<GoogleSyncImportReceipt>(JsonSerializer.Serialize(receiptRecord))!;
+        Check(GoogleSyncImportService.RemainingCandidates(restored).ToHashSet()
+            .SetEquals(imported.Skip(1).Select(op => op.OpId)), "interrupted receipt resumes only unacknowledged candidates");
+        Check(GoogleSyncImportService.ImportRoot(Guid.Parse(restored.ReceiptId), destination, c).OpId == restored.SourceCandidateMap[c.OpId],
+            "reopened receipt yields the original destination ID");
+        Console.WriteLine("PASS: initial import aliases, missing references, preview refresh, explicit resolution and receipt retry.");
     }
 
     private static GoogleSyncOperation Operation(int id, string type, string entity, string field, string? value, GoogleSyncScope scope, string device) => new()
@@ -43,5 +83,12 @@ static class GoogleSyncImportTests
     private static void Check(bool result, string detail)
     {
         if (!result) throw new InvalidOperationException("Google sync import: " + detail);
+    }
+
+    private static void Reject(Action action)
+    {
+        try { action(); }
+        catch (InvalidDataException) { return; }
+        throw new InvalidOperationException("Expected import input rejection.");
     }
 }
