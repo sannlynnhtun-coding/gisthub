@@ -33,6 +33,8 @@ public sealed record GithubApiError(HttpStatusCode? StatusCode, string Message, 
 
 public class GithubUser
 {
+    [JsonPropertyName("id")]
+    public long Id { get; set; }
     [JsonPropertyName("login")]
     public string Login { get; set; } = string.Empty;
     [JsonPropertyName("name")]

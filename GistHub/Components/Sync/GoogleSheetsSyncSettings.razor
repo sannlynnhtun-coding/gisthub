@@ -1,0 +1,159 @@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+@inject GoogleSyncOptions Options
+@inject AppState AppState
+@inject IGithubService GitHub
+@inject IStorageService Storage
+@inject GoogleSyncConnectionService ConnectionService
+@inject GoogleSyncStore SyncStore
+
+<section class="bg-card border border-border rounded-md p-6 space-y-4" aria-label="Google Sheets sync">
+    <h3 class="text-xl font-bold">Google Sheets sync</h3>
+    @if (!Options.IsConfigured)
+    {
+        <p>Google Sheets sync has not been configured for this deployment.</p>
+    }
+    else if (!AppState.IsAuthenticated)
+    {
+        <p>Sign in to GitHub before connecting a spreadsheet.</p>
+    }
+    else
+    {
+        <div class="flex flex-wrap gap-2">
+            <button type="button" class="btn btn-primary btn-md" disabled="@(Busy || Module is null)" @onclick="AuthorizeAsync">Authorize Google</button>
+            <button type="button" class="btn btn-secondary btn-md" disabled="@(Busy || LibraryId is null || HasActive)" @onclick="CreateAsync">Create sync sheet</button>
+            <button type="button" class="btn btn-secondary btn-md" disabled="@(Busy || LibraryId is null)" @onclick="SelectAsync">Choose sync sheet</button>
+        </div>
+        <label class="block"><input type="checkbox" @bind="IncludeLegacyTags" disabled="@(Busy || Identity is not null)" />
+            Include cached legacy tags. They may contain GitHub hashtags.</label>
+        <label class="block"><input type="checkbox" @bind="IncludeLegacyAppearance" disabled="@(Busy || Identity is not null)" />
+            Include this browser’s theme and font in the initial preview.</label>
+    }
+    @if (Identity is not null)
+    {
+        <GoogleSheetsSyncPanel @key="Identity" ConnectionId="@ConnectionId" Identity="Identity"
+                               ReadCurrent="ReadSnapshotAsync" CachedGistIds="CachedIds" OnVerified="HandleVerified" />
+    }
+    @if (Error is not null)
+    {
+        <p role="alert" class="text-destructive">@Error</p>
+    }
+    <p role="status" aria-live="polite">@Status</p>
+</section>
+
+@code {
+    private IJSObjectReference? Module;
+    private GistProfile? Profile;
+    private string? LibraryId, Error, Status;
+    private string ConnectionId = "";
+    private bool Busy, HasActive;
+    private bool IncludeLegacyTags, IncludeLegacyAppearance;
+    private GoogleSyncConnectionIdentity? Identity;
+    private IReadOnlySet<string> CachedIds = new HashSet<string>();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || !Options.IsConfigured) return;
+        await RunAsync(async () =>
+        {
+            var module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/googleSheetsSync.js");
+            try
+            {
+                await module.InvokeVoidAsync("prepareAuthorization", Options);
+                Module = module;
+            }
+            catch
+            {
+                await module.DisposeAsync();
+                throw;
+            }
+        });
+        StateHasChanged();
+    }
+
+    private Task AuthorizeAsync() => RunAsync(async () =>
+    {
+        Identity = null;
+        LibraryId = null;
+        Profile = AppState.CurrentProfile;
+        if (Profile is null || Module is null) return;
+
+        await Module.InvokeVoidAsync("authorize", Options);
+        var account = await GitHub.GetUserInfoAsync(Profile.AccessToken);
+        if (account is null || account.Id <= 0 || !ReferenceEquals(AppState.CurrentProfile, Profile) ||
+            !string.Equals(account.Login, Profile.GithubUsername.Trim(), StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Could not verify the current GitHub account.");
+
+        LibraryId = account.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        HasActive = await SyncStore.GetActiveConnectionAsync(LibraryId) is not null;
+        Status = "Google authorized. Create or choose a sync spreadsheet.";
+    });
+
+    private Task CreateAsync() => RunAsync(async () =>
+    {
+        if (LibraryId is null || !ReferenceEquals(AppState.CurrentProfile, Profile)) return;
+        if (await SyncStore.GetActiveConnectionAsync(LibraryId) is not null)
+            throw new InvalidDataException("This library already has an active spreadsheet.");
+        await ShowPreviewAsync(await ConnectionService.CreateAsync(LibraryId));
+    });
+
+    private Task SelectAsync() => RunAsync(async () =>
+    {
+        if (LibraryId is null || Module is null || !ReferenceEquals(AppState.CurrentProfile, Profile)) return;
+        var file = await Module.InvokeAsync<string?>("pickSpreadsheet", Options);
+        if (file is not null) await ShowPreviewAsync(await ConnectionService.InspectAsync(file, LibraryId));
+    });
+
+    private async Task ShowPreviewAsync(GoogleSyncConnectionIdentity selected)
+    {
+        if (Profile is null || !ReferenceEquals(AppState.CurrentProfile, Profile))
+            throw new InvalidDataException("The GitHub account changed.");
+        var cached = await Storage.GetLocalGistsAsync(Profile.GithubUsername);
+        CachedIds = cached.Select(gist => gist.Id).ToHashSet(StringComparer.Ordinal);
+        ConnectionId = GoogleSyncImportService.StableImportId("connection", selected.GithubUserId,
+            selected.GooglePermissionId, selected.SpreadsheetId, selected.WorkspaceId);
+        Status = null;
+        Identity = selected;
+    }
+
+    private async Task<GoogleSyncMergeSnapshot> ReadSnapshotAsync()
+    {
+        var profile = Profile;
+        var selected = Identity;
+        if (profile is null || selected is null || !ReferenceEquals(AppState.CurrentProfile, profile))
+            throw new InvalidDataException("The GitHub account or selected spreadsheet changed.");
+        var source = new GoogleSyncScope(selected.GithubUserId,
+            GoogleSyncImportService.StableImportId("legacy-workspace", profile.Id, selected.GithubUserId));
+        var destination = new GoogleSyncScope(selected.GithubUserId, selected.WorkspaceId);
+        var cached = await Storage.GetLocalGistsAsync(profile.GithubUsername);
+        var theme = IncludeLegacyAppearance ? await JS.InvokeAsync<string?>("localStorage.getItem", "gisthub:theme-choice")
+            ?? await JS.InvokeAsync<string?>("localStorage.getItem", "theme") : null;
+        var font = IncludeLegacyAppearance ? await JS.InvokeAsync<string?>("localStorage.getItem", "gisthub:font") : null;
+        var remote = await ConnectionService.ReadOperationsAsync(selected);
+        if (!ReferenceEquals(AppState.CurrentProfile, profile) || Identity != selected)
+            throw new InvalidDataException("The GitHub account or selected spreadsheet changed.");
+        return new(source, destination, GoogleSyncLegacyCandidates.Read(source, profile.Id, cached, IncludeLegacyTags, theme, font), remote);
+    }
+
+    private void HandleVerified(GoogleSyncImportReceipt? receipt)
+    {
+        Identity = null;
+        HasActive = true;
+        Status = receipt is null ? "Spreadsheet connected." : "Spreadsheet connected. The verified merge was applied.";
+    }
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        Busy = true;
+        Error = null;
+        try { await action(); }
+        catch (InvalidDataException error) { Error = error.Message; }
+        catch (JSException) { Error = "Google Sheets could not complete the requested action. Check the authorization and try again."; }
+        finally { Busy = false; }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (Module is not null) await Module.DisposeAsync();
+    }
+}

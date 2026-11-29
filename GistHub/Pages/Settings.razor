@@ -3,6 +3,7 @@
 @page "/settings"
 @inject IJSRuntime JS
 @inject NavigationManager Navigation
+@using GistHub.Components.Sync
 @implements IAsyncDisposable
 
 @if (!IsToolWorkspace) { <PageTitle>Local settings · GistHub</PageTitle> }
@@ -42,6 +43,7 @@
             }
         </fieldset>
     </div>
+    <GoogleSheetsSyncSettings />
     @if (Error is not null) { <p id="local-settings-error" role="alert" class="text-destructive">@Error</p> }
     <p id="local-settings-status" role="status" aria-live="polite">@Status</p>
 </section>

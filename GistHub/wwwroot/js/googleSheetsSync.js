@@ -95,6 +95,40 @@ async function googleJson(url, current, request = {}) {
     return result;
 }
 
+async function readJournal(connection, current) {
+    const spreadsheetUrl = "https://sheets.googleapis.com/v4/spreadsheets/" + connection.spreadsheetId;
+    const endpoint = spreadsheetUrl + "/values/";
+    const encoder = new TextEncoder();
+    const scope = [connection.githubUserId, connection.workspaceId];
+    const { sheets } = await getGoogleJson(spreadsheetUrl + "?fields=sheets(properties(title,gridProperties(rowCount)))", current);
+    const rowCount = sheets?.find(sheet => sheet.properties.title === "Operations")?.properties.gridProperties?.rowCount;
+    if (!Number.isInteger(rowCount) || rowCount < 1 || rowCount > 100001)
+        throw new Error("Sync journal exceeds the read-back safety limit or is missing.");
+    const physical = [];
+    let emptyRowsSeen = false;
+    for (let start = 2; start <= rowCount; start += 1000) {
+        const end = Math.min(start + 999, rowCount);
+        const range = encodeURIComponent("Operations!A" + start + ":C" + end);
+        const { values = [] } = await getGoogleJson(endpoint + range + "?valueRenderOption=FORMULA", current);
+        if (emptyRowsSeen && values.length > 0) throw new Error("Unexpected gap in the sync journal.");
+        physical.push(...values);
+        emptyRowsSeen ||= values.length < end - start + 1;
+    }
+    const operations = await verifyRows(physical, ...scope);
+    const bodyBytes = [...operations.values()].reduce((bytes, row) => bytes + encoder.encode(row[2]).length, 0);
+    return { operations, usage: { operations: operations.size, rows: physical.length, bodyBytes } };
+}
+
+export async function readSyncOperations(connection) {
+    const current = session;
+    requireSession(current);
+    const verified = await inspectSyncSpreadsheet(connection.spreadsheetId, connection.githubUserId);
+    if (verified.workspaceId !== connection.workspaceId || verified.googlePermissionId !== connection.googlePermissionId)
+        throw new Error("Spreadsheet identity changed.");
+    const journal = await readJournal(connection, current);
+    return [...journal.operations.values()].map(([opId, payloadHash, payloadJson]) => ({ opId, payloadHash, payloadJson }));
+}
+
 export async function appendConfirmedImport(connection, rows) {
     const current = session;
     requireSession(current);
@@ -108,28 +142,8 @@ export async function appendConfirmedImport(connection, rows) {
     const endpoint = spreadsheetUrl + "/values/";
     const encoder = new TextEncoder();
     const scope = [connection.githubUserId, connection.workspaceId];
-    async function readJournal() {
-        const { sheets } = await getGoogleJson(spreadsheetUrl + "?fields=sheets(properties(title,gridProperties(rowCount)))", current);
-        const rowCount = sheets?.find(sheet => sheet.properties.title === "Operations")?.properties.gridProperties?.rowCount;
-        if (!Number.isInteger(rowCount) || rowCount < 1 || rowCount > 100001)
-            throw new Error("Sync journal exceeds the read-back safety limit or is missing.");
-        const physical = [];
-        let emptyRowsSeen = false;
-        for (let start = 2; start <= rowCount; start += 1000) {
-            const end = Math.min(start + 999, rowCount);
-            const range = encodeURIComponent("Operations!A" + start + ":C" + end);
-            const { values = [] } = await getGoogleJson(endpoint + range + "?valueRenderOption=FORMULA", current);
-            if (emptyRowsSeen && values.length > 0) throw new Error("Unexpected gap in the sync journal.");
-            physical.push(...values);
-            emptyRowsSeen ||= values.length < end - start + 1;
-        }
-        const operations = await verifyRows(physical, ...scope);
-        const bodyBytes = [...operations.values()].reduce((bytes, row) => bytes + encoder.encode(row[2]).length, 0);
-        return { operations, usage: { operations: operations.size, rows: physical.length, bodyBytes } };
-    }
-
     if (!Array.isArray(rows) || rows.length > 100) throw new Error("Confirmed import batch exceeds the row limit.");
-    const before = await readJournal();
+    const before = await readJournal(connection, current);
     const available = new Map([...before.operations].map(([id, row]) => [id, JSON.parse(row[2])]));
     const missing = [];
 
@@ -165,7 +179,7 @@ export async function appendConfirmedImport(connection, rows) {
     } catch (error) {
         appendFailure = error;
     }
-    const after = await readJournal();
+    const after = await readJournal(connection, current);
     if (rows.some(row => after.operations.get(row[0])?.[2] !== row[2]))
         throw appendFailure ?? new Error("Import append has not been verified. Pending operations were retained.");
     return rows.map(row => row[0]);

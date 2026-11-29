@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
 using GistHub;
+using GistHub.Models;
 using GistHub.Services;
 
 var builder = WebAssemblyHostBuilder.CreateDefault(args);
@@ -16,6 +17,9 @@ builder.Services.AddScoped<IGithubService>(sp =>
     new GithubService(sp.GetRequiredService<HttpClient>(), githubApiBaseUrl, sp.GetRequiredService<Microsoft.JSInterop.IJSRuntime>()));
 builder.Services.AddScoped<IStorageService, IndexedDbService>();
 builder.Services.AddScoped<GoogleSyncStore>();
+builder.Services.AddScoped<GoogleSyncConnectionService>();
+builder.Services.AddScoped<GoogleSyncInitialMerge>();
+builder.Services.AddSingleton(builder.Configuration.GetSection(GoogleSyncOptions.SectionName).Get<GoogleSyncOptions>() ?? new());
 builder.Services.AddScoped<GistSearchService>();
 builder.Services.AddScoped<GistSyncService>();
 builder.Services.AddScoped<DiagramGistService>();
