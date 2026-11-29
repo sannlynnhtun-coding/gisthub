@@ -55,6 +55,21 @@ static class GoogleSyncImportTests
         Check(aliased.Operations.Single().EntityId == "other-reading" &&
             aliased.SourceCandidateMap[localName.OpId] == aliased.Operations.Single().OpId,
             "explicit aliases map the operation and keep local source provenance");
+        var membership = missing with { EntityType = "assignment", EntityId = GoogleSyncImportService.AssignmentKey(missingId, "reading") };
+        var tagKey = GoogleSyncImportService.LegacyLocalTagKey(missingId, " Local ", isDerived: false, explicitlyConfirmed: true)!;
+        Check(tagKey == GoogleSyncImportService.LegacyLocalTagKey(missingId, "local", false, true),
+            "tag membership key normalizes whitespace and case");
+        Check(GoogleSyncImportService.LegacyLocalTagKey(missingId, "derived", true, true) is null &&
+            GoogleSyncImportService.LegacyLocalTagKey(missingId, "unconfirmed", false, false) is null,
+            "derived and unconfirmed legacy tags are excluded");
+        var tag = missing with { OpId = IdForTag, EntityType = "localTag", EntityId = tagKey };
+        var memberships = new[] { localName, membership, tag };
+        var membershipDigest = GoogleSyncImportService.Preview(source, destination, memberships, [remoteName]).Digest;
+        var membershipPlan = GoogleSyncImportService.PlanConfirmedRoots(receipt, membershipDigest, source,
+            destination, memberships, [remoteName], new Dictionary<string, string> { ["reading"] = "other-reading" });
+        Check(membershipPlan.Operations.Single(op => op.EntityType == "assignment").EntityId ==
+            GoogleSyncImportService.AssignmentKey(missingId, "other-reading"), "assignment follows selected collection alias");
+        Check(membershipPlan.Operations.Single(op => op.EntityType == "localTag").EntityId == tagKey, "tag key survives import");
         GoogleSyncImportService.RequireCurrentPreview(preview.Digest, preview);
         Reject(() => GoogleSyncImportService.RequireCurrentPreview(preview.Digest,
             GoogleSyncImportService.Preview(source, destination, local, [remote])));
@@ -80,6 +95,8 @@ static class GoogleSyncImportTests
             "reopened receipt yields the original destination ID");
         Console.WriteLine("PASS: initial import aliases, missing references, preview refresh, explicit resolution and receipt retry.");
     }
+
+    private const string IdForTag = "50000000-0000-4000-8000-000000000010";
 
     private static GoogleSyncOperation Operation(int id, string type, string entity, string field, string? value, GoogleSyncScope scope, string device) => new()
     {

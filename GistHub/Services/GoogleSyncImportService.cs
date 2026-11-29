@@ -16,6 +16,17 @@ public static class GoogleSyncImportService
 {
     private static readonly Guid ImportNamespace = Guid.Parse("b0ae3617-19b0-5bc4-a042-ec919d443863");
 
+    public static string AssignmentKey(string gistId, string collectionId) => EncodePair(gistId, collectionId);
+
+    public static string? LegacyLocalTagKey(string gistId, string label, bool isDerived, bool explicitlyConfirmed)
+    {
+        if (isDerived || !explicitlyConfirmed) return null;
+
+        var trimmed = label.Trim();
+        GoogleSyncValidation.ValidateLabel(trimmed);
+        return EncodePair(gistId, trimmed.Normalize().ToLowerInvariant());
+    }
+
     public static GoogleSyncImportShape Inspect(IReadOnlyList<GoogleSyncOperation> source,
         IReadOnlyList<GoogleSyncOperation> destination, IReadOnlySet<string> cachedGistIds)
     {
@@ -27,8 +38,9 @@ public static class GoogleSyncImportService
                 .Select(remote => new GoogleSyncImportAlias(local.EntityId, remote.EntityId)))
             .Distinct().OrderBy(choice => choice.SourceId, StringComparer.Ordinal)
             .ThenBy(choice => choice.DestinationId, StringComparer.Ordinal).ToArray();
-        var missing = source.Where(operation => operation.EntityType == "bookmark")
-            .Select(operation => operation.EntityId).Where(id => !cachedGistIds.Contains(id))
+        var missing = source.Where(operation => operation.EntityType is "bookmark" or "assignment" or "localTag")
+            .Select(operation => operation.EntityType == "bookmark" ? operation.EntityId : DecodePair(operation.EntityId)[0])
+            .Where(id => !cachedGistIds.Contains(id))
             .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
         var localFields = source.Select(operation => (operation.EntityType, operation.EntityId, operation.Field));
         var remoteFields = destination.Select(operation => (operation.EntityType, operation.EntityId, operation.Field));
@@ -65,14 +77,55 @@ public static class GoogleSyncImportService
         foreach (var candidate in local.OrderBy(operation => operation.OpId, StringComparer.Ordinal))
         {
             if (mapping.ContainsKey(candidate.OpId)) continue;
-            var projected = candidate.EntityType == "collection" && selectedAliases.TryGetValue(candidate.EntityId, out var alias)
-                ? candidate with { EntityId = alias } : candidate;
+            var projected = candidate with { EntityId = ProjectEntityId(candidate, selectedAliases) };
             var root = ImportRoot(receiptId, destination, projected);
             operations.Add(root);
             mapping.Add(candidate.OpId, root.OpId);
         }
 
         return new(operations, mapping);
+    }
+
+    private static string ProjectEntityId(GoogleSyncOperation candidate, IReadOnlyDictionary<string, string> aliases)
+    {
+        if (candidate.EntityType == "collection")
+            return aliases.GetValueOrDefault(candidate.EntityId, candidate.EntityId);
+
+        if (candidate.EntityType == "assignment")
+        {
+            var pair = DecodePair(candidate.EntityId);
+            return AssignmentKey(pair[0], aliases.GetValueOrDefault(pair[1], pair[1]));
+        }
+
+        if (candidate.EntityType == "localTag")
+        {
+            var pair = DecodePair(candidate.EntityId);
+            return LegacyLocalTagKey(pair[0], pair[1], isDerived: false, explicitlyConfirmed: true)!;
+        }
+
+        return candidate.EntityId;
+    }
+
+    private static string EncodePair(string first, string second)
+    {
+        if (string.IsNullOrWhiteSpace(first) || string.IsNullOrWhiteSpace(second))
+            throw new InvalidDataException("Import membership keys require both identity parts.");
+        return GoogleSyncProtocol.Canonicalize(JsonSerializer.Serialize(new[] { first, second }));
+    }
+
+    private static string[] DecodePair(string key)
+    {
+        try
+        {
+            var parts = JsonSerializer.Deserialize<string[]>(key);
+            if (parts is { Length: 2 } && parts.All(part => !string.IsNullOrWhiteSpace(part))) return parts;
+        }
+        catch (JsonException error)
+        {
+            throw new InvalidDataException("Invalid import membership key.", error);
+        }
+
+        throw new InvalidDataException("Import membership keys require both identity parts.");
     }
 
     public static GoogleSyncOperation Resolve(GoogleSyncOperation resolution, GoogleSyncOperation selected,
