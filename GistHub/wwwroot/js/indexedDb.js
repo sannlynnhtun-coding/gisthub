@@ -1,5 +1,5 @@
 const databaseName = "GistHubDB";
-const databaseVersion = 4;
+const databaseVersion = 5;
 
 function openDb() {
     return new Promise((resolve, reject) => {
@@ -37,6 +37,18 @@ function openDb() {
 
             if (!db.objectStoreNames.contains("groups")) {
                 db.createObjectStore("groups", { keyPath: "id" });
+            }
+
+            if (event.oldVersion < 5) {
+                db.createObjectStore("scopedMetadata", { keyPath: ["libraryId", "entityType", "entityId", "field"] });
+                db.createObjectStore("syncConnections", { keyPath: "connectionId" });
+                const outbox = db.createObjectStore("syncOutbox", { keyPath: ["connectionId", "opId"] });
+                outbox.createIndex("byConnection", ["connectionId", "status"]);
+                const journal = db.createObjectStore("syncJournal", { keyPath: ["workspaceId", "libraryId", "opId"] });
+                journal.createIndex("byField", ["workspaceId", "libraryId", "entityType", "entityId", "field"]);
+                const conflicts = db.createObjectStore("syncConflicts", { keyPath: ["workspaceId", "libraryId", "entityType", "entityId", "field"] });
+                conflicts.createIndex("byWorkspaceLibrary", ["workspaceId", "libraryId"]);
+                db.createObjectStore("syncImports", { keyPath: ["connectionId", "previewDigest"] });
             }
         };
 

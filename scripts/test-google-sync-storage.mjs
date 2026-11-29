@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 const fixture = JSON.parse(await readFile(new URL('../GistHub.RegressionTests/Fixtures/GoogleSheetsSync/legacy-v4.json', import.meta.url)));
+const appModule = await readFile(new URL('../GistHub/wwwroot/js/indexedDb.js', import.meta.url));
 const browser = process.env.GOOGLE_SYNC_TEST_BROWSER ?? [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
@@ -46,12 +47,41 @@ async function checkStorage(fixture, name) {
     syncImports: ['connectionId', 'previewDigest']
   };
 
-  const legacy = await result(open(indexedDB, fixture.databaseVersion, db => {
+  function seedLegacy(db) {
     for (const [name, keyPath] of Object.entries(legacyKeys)) {
       const store = db.createObjectStore(name, { keyPath });
       for (const entry of fixture[name]) store.put(entry);
     }
-  }));
+  }
+  const app = await import('/indexedDb.js');
+  const appRequest = indexedDB.open('GistHubDB', fixture.databaseVersion);
+  appRequest.onupgradeneeded = () => seedLegacy(appRequest.result);
+  const held = await result(appRequest);
+  try {
+    await app.initDb();
+    throw new Error('App upgrade did not block');
+  } catch (error) {
+    check(/blocked by another open GistHub tab/.test(error.message), 'Unexpected app upgrade result');
+  } finally {
+    held.close();
+  }
+  await app.initDb();
+  const upgraded = await result(indexedDB.open('GistHubDB'));
+  equal(upgraded.version, 5, 'App schema version');
+  for (const [name, key] of Object.entries(legacyKeys)) {
+    equal(await app.getAllItems(name), [...fixture[name]].sort((a, b) => indexedDB.cmp(a[key], b[key])), 'App upgrade changed '+name);
+  }
+  for (const name of Object.keys(syncKeys)) {
+    equal(await app.getAllItems(name), [], 'App upgrade inferred data for '+name);
+  }
+  const schema = upgraded.transaction(Object.keys(syncKeys));
+  equal(schema.objectStore('syncOutbox').keyPath, ['connectionId', 'opId'], 'Outbox key is not scoped');
+  equal(schema.objectStore('syncJournal').index('byField').keyPath.slice(0, 2), ['workspaceId', 'libraryId'], 'Journal field index is not scoped');
+  equal(schema.objectStore('syncConflicts').index('byWorkspaceLibrary').keyPath, ['workspaceId', 'libraryId'], 'Conflict index is not scoped');
+  upgraded.close();
+  checks.push('production upgrade code preserves the copied v4 fixture and recovers from a blocked tab');
+
+  const legacy = await result(open(indexedDB, fixture.databaseVersion, seedLegacy));
   const frame = document.createElement('iframe');
   const loaded = new Promise(resolve => { frame.onload = resolve; });
   frame.src = '/peer';
@@ -183,6 +213,10 @@ const server = http.createServer(async (request, response) => {
     } catch (error) { fail(error); }
     return;
   }
+  if (request.url === '/indexedDb.js') {
+    response.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+    return response.end(appModule);
+  }
   response.setHeader('Content-Type', 'text/html; charset=utf-8');
   if (request.url === '/peer') return response.end('<title>Fixture peer</title>');
   response.end(`<!doctype html><body><script type="module">
@@ -204,7 +238,7 @@ try {
   child.once('exit', code => fail(new Error('Chromium exited before the fixture completed: '+code)));
   timeout = setTimeout(() => fail(new Error('Timed out waiting for storage fixture results')), 30000);
   for (const check of await completion) console.log('PASS: '+check);
-  console.log('Reference fixture only. T009/T010 must run equivalent checks through the app implementation.');
+  console.log('App upgrade verified. The reference transaction cases remain pending integration with T010.');
 } finally {
   clearTimeout(timeout);
   if (child && child.exitCode === null && child.pid) {
