@@ -8,7 +8,7 @@
     <main class="neo-main @(IsAdminPortal ? "admin-portal" : "excel-workspace") flex-1 flex flex-col min-w-0 h-screen overflow-hidden @(IsNavigationOpen ? "is-navigation-open" : "") @(IsAdminPortal && IsSidebarCollapsed ? "is-sidebar-collapsed" : "")">
         <header class="neo-topbar excel-topbar flex items-center justify-between px-6 glass sticky top-0 z-40">
             <div class="neo-topbar-brand flex items-center gap-4">
-                <button type="button" class="portal-menu-toggle" aria-label="Toggle workspace navigation" aria-controls="portal-navigation" aria-expanded="@(IsNavigationOpen ? "true" : "false")" @onclick="() => { IsSidebarCollapsed = false; IsNavigationOpen = !IsNavigationOpen; }">
+                <button @ref="MobileNavigationToggle" type="button" class="portal-menu-toggle" aria-label="Toggle workspace navigation" aria-controls="portal-navigation" aria-expanded="@(IsNavigationOpen ? "true" : "false")" @onclick="() => { IsSidebarCollapsed = false; IsNavigationOpen = !IsNavigationOpen; }">
                     <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
                 </button>
                 <a href="./" aria-label="GistHub — Home" class="neo-brand-mark w-9 h-9 overflow-hidden rounded-md">
@@ -24,16 +24,15 @@
                 <button @ref="SidebarToggle" type="button" class="portal-sidebar-toggle" aria-controls="portal-navigation" aria-expanded="@(!IsSidebarCollapsed ? "true" : "false")" aria-label="@(IsSidebarCollapsed ? "Show sidebar" : "Hide sidebar")" title="@(IsSidebarCollapsed ? "Show sidebar" : "Hide sidebar")" @onclick="ToggleSidebar">
                     <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="4" /><path d="M9 3v18M5.5 7h1M5.5 10h1" /></svg>
                 </button>
-                <span>@WorkspaceTitle</span><span class="portal-local-status">Local</span>
+                <span>@WorkspaceTitle</span>
             </div>
             <div class="neo-topbar-actions flex items-center gap-3">
                 <div id="workspace-more" class="workspace-more-panel" popover="auto" role="group" aria-label="More workspace actions"
-                     onclick="if (event.target.closest('button:not(:disabled), a[href]')) this.hidePopover()"
-                     onchange="if (event.target.matches('.workspace-layout-select')) this.hidePopover()">
-                    <select class="workspace-layout-select" aria-label="Workspace layout" @bind:get="WorkspaceLayout" @bind:set="ChangeWorkspaceLayout">
-                        <option value="excel">Excel</option>
-                        <option value="admin">Admin portal</option>
-                    </select>
+                     onclick="if (event.target.closest('button:not(:disabled):not([data-workspace-layout]), a[href]')) this.hidePopover()">
+                    <div class="workspace-layout-toggle" role="group" aria-label="Workspace layout">
+                        <button type="button" data-workspace-layout="excel" aria-pressed="@(!IsAdminPortal ? "true" : "false")" @onclick='() => ChangeWorkspaceLayout("excel")'>Excel</button>
+                        <button type="button" data-workspace-layout="admin" aria-pressed="@(IsAdminPortal ? "true" : "false")" @onclick='() => ChangeWorkspaceLayout("admin")'>Admin portal</button>
+                    </div>
                     <NavLink href="editor" class="neo-new-snippet btn btn-primary btn-md" title="Create a new snippet" aria-label="New snippet">
                         <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
                         <span class="neo-new-snippet__label" aria-hidden="true">New Snippet</span>
@@ -70,10 +69,14 @@
             </div>
         </header>
         <SectionOutlet SectionName="backup-reminder-error" />
-        <NavMenu @ref="WorkspaceNavigation" OnOpenWorkbenchTool="OpenWorkbenchTool" OnToggleSidebar="ToggleSidebar" IsAdminPortal="IsAdminPortal" IsSidebarCollapsed="@(IsAdminPortal && IsSidebarCollapsed)" />
+        @if (IsAdminPortal && IsNavigationOpen)
+        {
+            <button type="button" class="portal-navigation-scrim" tabindex="-1" aria-label="Close workspace navigation" @onclick="CloseMobileNavigation"></button>
+        }
+        <NavMenu @ref="WorkspaceNavigation" OnOpenWorkbenchTool="OpenWorkbenchTool" OnToggleSidebar="ToggleSidebar" OnNavigationEscape="CloseMobileNavigation" IsAdminPortal="IsAdminPortal" IsSidebarCollapsed="@(IsAdminPortal && IsSidebarCollapsed)" />
         @if (WorkspaceLayoutError is not null) { <p role="status" class="workspace-layout-error">@WorkspaceLayoutError</p> }
 
-        <div class="neo-canvas flex-1 overflow-y-auto p-6 md:p-10 custom-scrollbar @(IsToolWorkspaceVisible ? "neo-canvas--tool" : "")">
+        <div @onfocusin="DismissMobileNavigation" class="neo-canvas flex-1 overflow-y-auto p-6 md:p-10 custom-scrollbar @(IsToolWorkspaceVisible ? "neo-canvas--tool" : "")">
             <div class="neo-decor neo-decor--pink" aria-hidden="true"></div>
             <div class="neo-decor neo-decor--purple" aria-hidden="true"></div>
             @if (IsProfileReady && !ProfileLoadFailed)
@@ -151,6 +154,16 @@
         "trending" => "Trending Now", "login" => "Connect GitHub", _ => "Workspace"
     });
     private bool IsNavigationOpen;
+    private void DismissMobileNavigation() => IsNavigationOpen = false;
+    private ElementReference MobileNavigationToggle;
+
+    private async Task CloseMobileNavigation()
+    {
+        if (!IsNavigationOpen) return;
+        IsNavigationOpen = false;
+        await MobileNavigationToggle.FocusAsync();
+    }
+
     private bool IsSidebarCollapsed, ShouldFocusSidebarToggle;
     private ElementReference SidebarToggle;
     private void ToggleSidebar()
@@ -293,6 +306,7 @@
 
     private void OnLocationChanged(object? sender, LocationChangedEventArgs args)
     {
+        IsNavigationOpen = false;
         GuideToolTrigger = null;
         PageToolHistory.Clear();
         if (RoutedTool is { } tool) PageToolHistory.Add((tool, null));

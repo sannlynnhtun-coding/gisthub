@@ -6,7 +6,7 @@ export async function checkGitPulseAppearance({evaluate,send,sessionId,waitFor})
  assert.deepEqual(await evaluate(`({theme:getGistHubTheme(),style:getGistHubStyle(),font:getGistHubFont()})`),{theme:'gitpulse-dark',style:'gitpulse',font:'plus-jakarta-sans'});
  const states=[];
  for (const layout of ['excel','admin']) {
-  await evaluate(`(()=>{const e=document.querySelector('[aria-label="Workspace layout"]');e.value=${JSON.stringify(layout)};e.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+  await evaluate(`document.querySelector('[data-workspace-layout=' + ${JSON.stringify(layout)} + ']').click()`);
   await waitFor(`!!document.querySelector(${JSON.stringify('.'+(layout==='excel'?'excel-workspace':'admin-portal'))})`,layout);
   await send('DOM.enable',{},sessionId);await send('CSS.enable',{},sessionId);
   if(layout==='excel') {

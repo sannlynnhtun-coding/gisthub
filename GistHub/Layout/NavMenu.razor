@@ -1,9 +1,9 @@
 @inject IJSRuntime JS
 @implements IAsyncDisposable
 
-<section id="portal-navigation" inert="@(IsSidebarCollapsed ? "" : null)" data-dragging="@DraggedId" class="workspace-ribbon portal-sidebar @(SelectedTab == "Quick Access" ? "is-quick-access" : "")" aria-label="Workspace toolbar">
+<section id="portal-navigation" @onkeydown="HandleNavigationKey" inert="@(IsSidebarCollapsed ? "" : null)" data-dragging="@DraggedId" class="workspace-ribbon portal-sidebar @(SelectedTab == "Quick Access" ? "is-quick-access" : "")" role="@(IsAdminPortal ? "navigation" : null)" aria-label="@(IsAdminPortal ? "Workspace navigation" : "Workspace toolbar")">
     <div class="portal-sidebar-heading">
-        <a class="portal-sidebar-brand" href="./"><img src="icons/gitpulse-brand.png" width="28" height="28" alt="" /><span>GistHub<small>Personal workspace</small></span></a>
+        <a class="portal-sidebar-brand" href="./"><img src="icons/gitpulse-brand.png" width="28" height="28" alt="" /><span>GistHub</span></a>
         <button type="button" class="portal-sidebar-toggle portal-sidebar-collapse" aria-label="Hide sidebar" title="Hide sidebar" aria-controls="portal-navigation" aria-expanded="true" @onclick="() => OnToggleSidebar.InvokeAsync()">
             <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="4" /><path d="M9 3v18M5.5 7h1M5.5 10h1" /></svg>
         </button>
@@ -14,7 +14,7 @@
         {
             <button @ref="TabButtons[tab]" data-testid="@(tab == "Tools" ? "tools-trigger" : null)" id="@($"workspace-tab-{tab.Replace(" ", "")}")" data-workspace-category="@tab" role="@(IsAdminPortal ? null : "tab")" type="button"
                     aria-selected="@(IsAdminPortal ? null : SelectedTab == tab ? "true" : "false")" aria-expanded="@(IsAdminPortal ? SelectedTab == tab && !IsCollapsed ? "true" : "false" : null)" aria-controls="@(IsAdminPortal ? $"workspace-submenu-{tab.Replace(" ", "")}" : "workspace-commands")"
-                    tabindex="@(IsAdminPortal || SelectedTab == tab ? 0 : -1)" @onclick="() => SelectCategory(tab)"><svg class="portal-category-icon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="@CategoryIcon(tab)" /></svg>@tab@if (IsAdminPortal) { <span class="portal-parent-chevron" aria-hidden="true">⌄</span> }</button>
+                    tabindex="@(IsAdminPortal || SelectedTab == tab ? 0 : -1)" @onclick="() => SelectCategory(tab)"><svg class="portal-category-icon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="@CategoryIcon(tab)" /></svg>@tab@if (IsAdminPortal) { <svg class="portal-parent-chevron" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6" /></svg> }</button>
             @if (IsAdminPortal)
             {
                 <div id="@($"workspace-submenu-{tab.Replace(" ", "")}")" class="portal-submenu" hidden="@(SelectedTab != tab || IsCollapsed)">
@@ -81,6 +81,11 @@
         </div>
         <p class="quick-access-status @(Status.Contains("could not", StringComparison.OrdinalIgnoreCase) ? "" : "sr-only")" role="status" aria-live="polite">@Status</p>
     </div>;
+
+    [Parameter] public EventCallback OnNavigationEscape { get; set; }
+
+    private Task HandleNavigationKey(KeyboardEventArgs args) =>
+        IsAdminPortal && args.Key == "Escape" ? OnNavigationEscape.InvokeAsync() : Task.CompletedTask;
 
     [Parameter] public bool IsAdminPortal { get; set; }
     private int CategoryRevision;

@@ -43,6 +43,34 @@
   transform: none !important;
 }
 .excel-topbar .neo-new-snippet__label { display: none !important; }
+.workspace-layout-toggle {
+  display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; flex: none;
+  gap: 2px; padding-block: 2px; padding-inline: 2px;
+  border: 1px solid hsl(var(--border)); border-radius: 8px;
+  background: hsl(var(--muted)); white-space: nowrap;
+}
+:root[data-interface-style] .neo-topbar .workspace-layout-toggle button {
+  min-height: 28px; padding-block: 3px !important; padding-inline: 8px !important;
+  border: 1px solid transparent !important; border-radius: 5px !important;
+  background: transparent !important; color: hsl(var(--muted-foreground)) !important;
+  font: 500 12px/18px var(--font-ui) !important;
+  box-shadow: none !important; transform: none !important;
+}
+:root[data-interface-style] .neo-topbar .workspace-layout-toggle button:hover {
+  color: hsl(var(--foreground)) !important;
+}
+:root[data-interface-style] .neo-topbar .workspace-layout-toggle button[aria-pressed="true"] {
+  background: hsl(var(--primary)) !important;
+  color: hsl(var(--primary-foreground)) !important;
+  font-weight: 600 !important;
+}
+.workspace-layout-toggle button:focus-visible {
+  outline: 2px solid hsl(var(--ring)) !important; outline-offset: 2px;
+}
+@media (pointer: coarse) {
+  .workspace-layout-toggle button { min-height: 44px !important; }
+}
+
 .excel-topbar .workspace-more-trigger { display: none; }
 :root:not([data-pwa-install-available]) .workspace-install-action { display: none !important; }
 @media (min-width: 768px) {
@@ -133,7 +161,8 @@
   }
   .workspace-more-panel :is(.neo-icon-button, .neo-new-snippet)::after { content: attr(aria-label) / ""; }
   .workspace-more-panel [data-testid="blur-files-trigger"]::after { content: attr(title) / ""; }
-  .workspace-more-panel .workspace-layout-select { min-height: 44px !important; }
+  .workspace-more-panel .workspace-layout-toggle { width: 100%; }
+  .workspace-more-panel .workspace-layout-toggle button { min-height: 44px !important; }
   .workspace-more-panel .workspace-install-action { min-height: 44px; justify-content: flex-start; }
   .workspace-tab-row { padding-inline: 8px; gap: 4px; }
   .neo-main .workspace-ribbon .workspace-commands { padding: 6px 8px; }

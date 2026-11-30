@@ -638,11 +638,11 @@ try {
 
   if (process.env.BROWSER_CHECK_SIDEBAR === "1") {
     await waitFor(`Boolean(document.querySelector('[aria-label="Workspace layout"]'))`, 'layout choice', 60000);
-    await evaluate(`(()=>{const s=document.querySelector('[aria-label="Workspace layout"]');s.value='admin';s.dispatchEvent(new Event('change',{bubbles:true}))})()`);
+    await evaluate(`document.querySelector('[data-workspace-layout=admin]').click()`);
     await waitFor(`Boolean(document.querySelector('.admin-portal'))`, 'admin layout');
-    await evaluate(`document.querySelector('#workspace-tab-Home').click()`);
-    await waitFor(`Boolean(document.querySelector('.portal-sidebar-collapse'))`, 'sidebar controls', 60000);
     await send('Emulation.setDeviceMetricsOverride', {width:1280,height:850,deviceScaleFactor:1,mobile:false}, sessionId);
+    await evaluate(`document.querySelector('#workspace-tab-Home[aria-expanded=false]')?.click()`);
+    await waitFor(`Boolean(document.querySelector('#workspace-tab-Home[aria-expanded=true]'))`, 'open Home category');
     const sidebarTest = await readFile(new URL('./test-sidebar-toggle.js', import.meta.url), 'utf8');
     try {
       for (const value of ['no-preference', 'reduce']) {

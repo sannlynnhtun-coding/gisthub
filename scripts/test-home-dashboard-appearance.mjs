@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 export async function checkHomeDashboardAppearance({evaluate,send,sessionId,waitFor}) {
   let checks=0;
   for (const layout of ['excel','admin']) {
-    await evaluate(`(()=>{const e=document.querySelector('[aria-label="Workspace layout"]');e.value=${JSON.stringify(layout)};e.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+    await evaluate(`document.querySelector('[data-workspace-layout=' + ${JSON.stringify(layout)} + ']').click()`);
     await waitFor(`!!document.querySelector(${JSON.stringify('.'+(layout==='excel'?'excel-workspace':'admin-portal'))})`,layout);
     for (const width of [375,1440]) {
       await send('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:width<600},sessionId);
       if (width === 1440) {
-        assert.equal(await evaluate(`document.querySelector('.workspace-layout-select').offsetWidth > 0 &&
+        assert.equal(await evaluate(`document.querySelector('.workspace-layout-toggle').offsetWidth > 0 &&
           document.querySelector('.workspace-more-trigger').offsetWidth === 0`), true, 'desktop toolbar is visible');
       }
       const result=await evaluate(`(() => {
@@ -27,7 +27,7 @@ export async function checkHomeDashboardAppearance({evaluate,send,sessionId,wait
     }
   }
   for (const layout of ['excel','admin']) {
-    await evaluate(`(()=>{const e=document.querySelector('[aria-label="Workspace layout"]');e.value=${JSON.stringify(layout)};e.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+    await evaluate(`document.querySelector('[data-workspace-layout=' + ${JSON.stringify(layout)} + ']').click()`);
     await waitFor(`!!document.querySelector(${JSON.stringify('.'+(layout==='excel'?'excel-workspace':'admin-portal'))})`,layout);
     await evaluate(`window.applyGistHubStyle('gitpulse',false);window.applyGistHubTheme('gitpulse-dark',false)`);
     for (const width of [320,390]) {
@@ -53,10 +53,10 @@ export async function checkHomeDashboardAppearance({evaluate,send,sessionId,wait
       })()`);
       assert.ok(shell.headerFits,`${layout} ${width}: header controls share the logo row`);
       if (layout === 'excel') assert.ok(shell.pinFits,`${layout} ${width}: pin has its own touch target`);
-      assert.equal(await evaluate(`document.querySelector('.workspace-layout-select').offsetWidth`), 0);
+      assert.equal(await evaluate(`document.querySelector('.workspace-layout-toggle').offsetWidth`), 0);
       await evaluate(`(() => {const more = document.querySelector('.workspace-more-trigger'); more.focus(); more.click()})()`);
       assert.equal(await evaluate(`document.querySelector('#workspace-more').matches(':popover-open') &&
-        document.querySelector('.workspace-layout-select').offsetWidth > 0 &&
+        document.querySelector('.workspace-layout-toggle').offsetWidth > 0 &&
         document.querySelector('[data-testid="blur-files-trigger"]').offsetHeight >= 44`), true);
       await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27},sessionId);
       await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27},sessionId);

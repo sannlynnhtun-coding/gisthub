@@ -8,7 +8,7 @@ export async function checkProfileMenu({ evaluate, send, sessionId, waitFor }) {
   await waitFor(`!!document.querySelector('[aria-label="Open profile menu"]')`, 'authenticated avatar', 60000);
   assert.equal(await evaluate(`document.querySelectorAll('.workspace-account').length`), 0);
   for (const layout of ['excel', 'admin']) {
-    await evaluate(`(() => { const select=document.querySelector('[aria-label="Workspace layout"]');select.value=${JSON.stringify(layout)};select.dispatchEvent(new Event('change',{bubbles:true})); })()`);
+    await evaluate(`document.querySelector('[data-workspace-layout=' + ${JSON.stringify(layout)} + ']').click()`);
     await waitFor(`!!document.querySelector(${JSON.stringify(layout === 'excel' ? '.excel-workspace' : '.admin-portal')})`, layout+' shell');
     for (const width of [1280, 390]) {
       await send('Emulation.setDeviceMetricsOverride', {width,height:900,deviceScaleFactor:1,mobile:width < 600}, sessionId);
