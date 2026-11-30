@@ -291,7 +291,7 @@ sealed class ThrowingGithubService : IGithubService
     public Task<GithubUser?> GetUserInfoAsync(string token)
         => throw new HttpRequestException("GitHub is unreachable.");
 
-    public Task<List<LocalGist>> GetPublicGistsAsync(string? token = null) => throw new NotSupportedException();
+    public Task<List<LocalGist>> GetPublicGistsAsync(string? token = null, DateTimeOffset? updatedSince = null) => throw new NotSupportedException();
     public Task<List<LocalGist>> GetUserGistsAsync(string token) => throw new NotSupportedException();
     public Task<bool> DeleteGistAsync(string gistId, string token) => throw new NotSupportedException();
     public Task<LocalGist?> CreateGistAsync(string description, bool isPublic, Dictionary<string, GistFile> files, string token) => throw new NotSupportedException();

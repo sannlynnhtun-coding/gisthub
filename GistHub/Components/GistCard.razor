@@ -129,7 +129,11 @@
 
         <!-- Footer Info -->
         <div class="neo-gist-card__footer @(Compact ? "mt-2 pt-1.5 justify-end" : "mt-5 pt-4 justify-between") border-t border-border/40 flex items-center">
-            @if (!Compact)
+            @if (CommentCount is int comments)
+            {
+                <span class="text-xs text-muted-foreground whitespace-nowrap">@comments @(comments == 1 ? "comment" : "comments")</span>
+            }
+            else if (!Compact)
             {
                 <div class="flex items-center gap-4 text-muted-foreground">
                     <div class="flex items-center gap-1.5 group/stat">
@@ -238,9 +242,12 @@
                     </div>
                 }
 
-                <button @onclick="() => OnToggleBookmark.InvokeAsync(Id)" class="w-7 h-7 inline-flex items-center justify-center rounded-lg hover:bg-[#FBF3DB] @(IsBookmarked ? "text-[#956400]" : "text-muted-foreground") transition-colors" aria-label="@(IsBookmarked ? "Remove bookmark" : "Add bookmark")" title="@(IsBookmarked ? "Remove bookmark" : "Add bookmark")">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="@(IsBookmarked ? "currentColor" : "none")" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bookmark"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg>
-                </button>
+                @if (ShowBookmarkButton)
+                {
+                    <button @onclick="() => OnToggleBookmark.InvokeAsync(Id)" class="w-7 h-7 inline-flex items-center justify-center rounded-lg hover:bg-[#FBF3DB] @(IsBookmarked ? "text-[#956400]" : "text-muted-foreground") transition-colors" aria-label="@(IsBookmarked ? "Remove bookmark" : "Add bookmark")" title="@(IsBookmarked ? "Remove bookmark" : "Add bookmark")">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="@(IsBookmarked ? "currentColor" : "none")" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bookmark"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg>
+                    </button>
+                }
                 @if (!Compact)
                 {
                     <div class="h-4 w-[1px] bg-border mx-1"></div>
@@ -286,11 +293,13 @@
     }
 
     private void TogglePreviewMode() => IsCodeView = !IsCodeView;
+    [Parameter] public int? CommentCount { get; set; }
     [Parameter] public int Stars { get; set; } = 0;
     [Parameter] public int Forks { get; set; } = 0;
     [Parameter] public bool IsSelected { get; set; }
     [Parameter] public EventCallback<bool> OnSelectedChanged { get; set; }
     [Parameter] public bool ShowCheckbox { get; set; } = false;
+    [Parameter] public bool ShowBookmarkButton { get; set; } = true;
     [Parameter] public bool IsBookmarked { get; set; }
     [Parameter] public bool EnableDragHandle { get; set; }
     [Parameter] public bool IsPublic { get; set; }

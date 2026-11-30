@@ -14,7 +14,7 @@ public interface IGithubService
     Task<GithubDashboardResult> GetPublicDashboardAsync(string username, string? token = null);
     Task<GithubDashboardAnalytics> GetDashboardAnalyticsAsync(string login, string token, DateOnly since);
     Task<IReadOnlyList<GithubRepositoryActivity>?> GetRepositoryActivityAsync(GithubRepository repository, string feed, string token);
-    Task<List<LocalGist>> GetPublicGistsAsync(string? token = null);
+    Task<List<LocalGist>> GetPublicGistsAsync(string? token = null, DateTimeOffset? updatedSince = null);
     Task<List<LocalGist>> GetUserGistsAsync(string token);
     Task<bool> DeleteGistAsync(string gistId, string token);
     Task<LocalGist?> CreateGistAsync(string description, bool isPublic, Dictionary<string, GistFile> files, string token);
@@ -285,8 +285,14 @@ public class GithubService : IGithubService
         }
     }
 
-    public async Task<List<LocalGist>> GetPublicGistsAsync(string? token = null)
-        => await SendGitHubJsonAsync<List<LocalGist>>(HttpMethod.Get, "/gists/public", token) ?? new List<LocalGist>();
+    public async Task<List<LocalGist>> GetPublicGistsAsync(string? token = null, DateTimeOffset? updatedSince = null)
+    {
+        var path = "/gists/public";
+        if (updatedSince is { } since)
+            path += $"?per_page=100&since={Uri.EscapeDataString(since.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture))}";
+
+        return await SendGitHubJsonAsync<List<LocalGist>>(HttpMethod.Get, path, token) ?? new List<LocalGist>();
+    }
 
     public async Task<List<LocalGist>> GetUserGistsAsync(string token)
     {

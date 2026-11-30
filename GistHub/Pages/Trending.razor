@@ -1,25 +1,117 @@
 @page "/trending"
 @using GistHub.Components
+@using GistHub.Models
+@using GistHub.Services
+@inject IGithubService Github
+@inject AppState AppState
+@inject NavigationManager Navigation
 
-<div class="neo-page space-y-12">
-    <div class="neo-page-heading space-y-2 pb-6 border-b">
-        <span class="neo-kicker">Community heat</span>
-        <h2 class="text-4xl font-semibold tracking-tight">Trending Gists</h2>
-        <p class="text-muted-foreground text-lg">Most popular and forked snippets from the community this week.</p>
-    </div>
+<PageTitle>Trending Now · GistHub</PageTitle>
 
-    <div class="portal-gist-list grid grid-cols-1 lg:grid-cols-2 gap-8">
-        @for (int i = 0; i < 6; i++)
-        {
-            <div class="portal-trending-placeholder neo-coming-card relative group p-8 border rounded-xl bg-secondary/20 flex flex-col items-center justify-center text-center space-y-4">
-                <div class="w-16 h-16 rounded-xl bg-muted flex items-center justify-center text-muted-foreground">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="lucide lucide-construction"><rect x="2" y="6" width="20" height="8" rx="1"/><path d="M17 14v7"/><path d="M7 14v7"/><path d="M17 3v3"/><path d="M7 3v3"/><path d="M10 14 2.3 6.3"/><path d="m14 6 7.7 7.7"/><path d="m8 6 8 8"/></svg>
-                </div>
-                <div class="space-y-1">
-                    <h3 class="text-lg font-bold text-secondary-foreground">Coming Soon</h3>
-                    <p class="text-sm font-semibold text-secondary-foreground">The algorithm for calculating trending gists is being refined.</p>
-                </div>
-            </div>
-        }
-    </div>
+<div class="neo-page space-y-8">
+    <header class="neo-page-heading flex flex-wrap items-end justify-between gap-4 border-b">
+        <div class="space-y-2">
+            <h1 class="text-4xl font-semibold tracking-tight">Trending Now</h1>
+            <p class="text-sm text-muted-foreground">Ranked by comment count from a sample of up to 100 public GitHub gists updated in the last seven days.</p>
+        </div>
+        <button type="button" class="btn btn-secondary btn-md" disabled="@IsLoading" @onclick="LoadTrendingAsync">Refresh</button>
+    </header>
+
+    @if (Error is not null)
+    {
+        <p role="alert" class="text-sm text-destructive">@Error</p>
+    }
+
+    @if (IsLoading)
+    {
+        <p role="status" class="text-sm text-muted-foreground">Loading trending gists…</p>
+    }
+    else if (Error is null && Gists.Count == 0)
+    {
+        <p role="status" class="text-sm text-muted-foreground">No recently updated public gists were returned.</p>
+    }
+
+    @if (Gists.Count > 0)
+    {
+        <section class="gist-collection-grid portal-gist-list" aria-label="Trending gists">
+            @foreach (var gist in Gists)
+            {
+                var file = gist.Files.Values.FirstOrDefault();
+                var content = file?.Content;
+                <GistCard @key="gist.Id"
+                          Id="@gist.Id"
+                          Author="@(gist.Owner?.Login ?? "anonymous")"
+                          AvatarUrl="@(string.IsNullOrWhiteSpace(gist.Owner?.AvatarUrl) ? "icons/gitpulse-brand.png" : gist.Owner.AvatarUrl)"
+                          TimeAgo="@gist.UpdatedAt.ToLocalTime().ToString("MMM dd, HH:mm")"
+                          Description="@(string.IsNullOrWhiteSpace(gist.Description) ? file?.Filename ?? "Untitled gist" : gist.Description)"
+                          SnippetPreview="@(content is { Length: > 4000 } ? content[..4000] + "…" : content ?? "Open details to view the gist files.")"
+                          SnippetLanguage="@(file?.Language ?? "")"
+                          SnippetFilename="@(file?.Filename ?? "")"
+                          Tags="@GistSyncService.ParseTags(gist.Description)"
+                          CommentCount="@Math.Max(0, gist.Comments)"
+                          ShowBookmarkButton="false"
+                          OnView="OpenGist" />
+            }
+        </section>
+    }
 </div>
+
+@code {
+    private const int ResultLimit = 8;
+    private List<LocalGist> Gists = [];
+    private bool IsLoading;
+    private string? Error;
+
+    protected override Task OnInitializedAsync() => LoadTrendingAsync();
+
+    private async Task LoadTrendingAsync()
+    {
+        if (IsLoading) return;
+
+        IsLoading = true;
+        Error = null;
+        try
+        {
+            var token = AppState.CurrentProfile?.AccessToken;
+            var since = DateTimeOffset.UtcNow.AddDays(-7);
+            var recent = await Github.GetPublicGistsAsync(token, since);
+            if (Github.LastError is { } error)
+            {
+                Error = error.IsRateLimited
+                    ? "GitHub rate-limited the trending feed. Try refreshing later."
+                    : "Could not load trending gists from GitHub. Try refreshing.";
+                return;
+            }
+
+            var ranked = recent
+                .Where(gist => gist.Public && !string.IsNullOrWhiteSpace(gist.Id) && gist.UpdatedAt >= since.UtcDateTime)
+                .OrderByDescending(gist => gist.Comments)
+                .ThenByDescending(gist => gist.UpdatedAt)
+                .ThenBy(gist => gist.Id, StringComparer.Ordinal)
+                .DistinctBy(gist => gist.Id)
+                .Take(ResultLimit)
+                .ToList();
+
+            // The public list usually contains filenames but omits file contents.
+            for (var index = 0; index < ranked.Count; index++)
+            {
+                var gist = ranked[index];
+                if (gist.Files.Values.FirstOrDefault()?.Content is not null) continue;
+
+                var details = await Github.GetGistByIdAsync(Uri.EscapeDataString(gist.Id), token);
+                if (details is { Public: true } && details.Id == gist.Id)
+                    gist.Files = details.Files;
+
+                if (Github.LastError?.IsRateLimited == true) break;
+            }
+
+            Gists = ranked;
+        }
+        finally
+        {
+            IsLoading = false;
+        }
+    }
+
+    private void OpenGist(string id) => Navigation.NavigateTo($"/view/{Uri.EscapeDataString(id)}");
+}

@@ -34,6 +34,9 @@ public class LocalGist
     [JsonPropertyName("public")]
     public bool Public { get; set; }
 
+    [JsonPropertyName("comments")]
+    public int Comments { get; set; }
+
     [JsonPropertyName("html_url")]
     public string HtmlUrl { get; set; } = string.Empty;
 
