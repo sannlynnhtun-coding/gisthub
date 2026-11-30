@@ -10,6 +10,7 @@ export async function checkGitPulseAppearance({evaluate,send,sessionId,waitFor})
   await waitFor(`!!document.querySelector(${JSON.stringify('.'+(layout==='excel'?'excel-workspace':'admin-portal'))})`,layout);
   await send('DOM.enable',{},sessionId);await send('CSS.enable',{},sessionId);
   if(layout==='excel') {
+   await send('Emulation.setDeviceMetricsOverride',{width:1440,height:1100,deviceScaleFactor:1,mobile:false},sessionId);
    assert.equal(await evaluate(`getComputedStyle(document.querySelector('.workspace-commands')).borderRadius`),'12px','preview inset ribbon');
    assert.equal(await evaluate(`getComputedStyle(document.querySelector('.excel-topbar')).height`),'56px','preview header');
   }

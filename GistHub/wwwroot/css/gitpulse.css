@@ -236,7 +236,7 @@
  --city-deck:color-mix(in srgb,var(--city-color) 9%,var(--city-panel));
  --city-rack:color-mix(in srgb,var(--city-color) 20%,var(--city-panel));
 }
-.gitpulse-view #repo-city-card{grid-column:1/-1;overflow:hidden;background:var(--city-panel);border-color:var(--city-line);border-radius:14px!important;color:var(--city-text)}
+.gitpulse-view #repo-city-card{grid-column:1/-1;overflow:hidden;background:var(--city-panel);border-color:var(--city-line);color:var(--city-text)}
 .city-toolbar{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 14px;border-bottom:1px solid var(--city-line);color:var(--city-muted);font:10px 'JetBrains Mono',monospace;letter-spacing:1px}
 .city-toolbar strong{color:var(--city-text)}.city-toolbar span{color:var(--city-muted)}
 #repo-city-scene svg{display:block;width:100%;height:auto;min-height:290px}
