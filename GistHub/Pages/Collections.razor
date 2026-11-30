@@ -30,11 +30,11 @@
             <div class="p-4 rounded-xl bg-[#FDEBEC] border border-border text-[#9F2F2D] text-sm font-medium">@ErrorMessage</div>
         </AutoDismissMessage>
 
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+        <div class="portal-playlist-list grid grid-cols-1 lg:grid-cols-2 gap-8">
             <div class="group relative">
-                <div class="bg-card border hover:border-primary/20 rounded-xl p-8 transition-all relative overflow-hidden h-full flex flex-col justify-between cursor-pointer">
-                    <div class="space-y-4">
-                        <div class="w-14 h-14 rounded-xl bg-[#FBF3DB] text-[#956400] flex items-center justify-center">
+                <div class="portal-playlist-row bg-card border hover:border-primary/20 rounded-xl p-8 transition-all relative overflow-hidden h-full flex flex-col justify-between cursor-pointer">
+                    <div class="portal-playlist-main space-y-4">
+                        <div class="portal-playlist-icon w-14 h-14 rounded-xl bg-[#FBF3DB] text-[#956400] flex items-center justify-center">
                             <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
                         </div>
                         <div>
@@ -43,9 +43,9 @@
                         </div>
                     </div>
 
-                    <div class="mt-8 flex items-center justify-between">
+                    <div class="portal-playlist-actions mt-8 flex items-center justify-between">
                         <span class="text-sm font-bold text-muted-foreground">@BookmarkedCount Snippets</span>
-                        <div class="w-8 h-8 rounded-md bg-accent flex items-center justify-center text-muted-foreground group-hover:text-primary transition-all">
+                        <div class="portal-playlist-arrow w-8 h-8 rounded-md bg-accent flex items-center justify-center text-muted-foreground group-hover:text-primary transition-all">
                             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
                         </div>
                     </div>
@@ -69,9 +69,9 @@
                 @foreach (var group in Groups)
                 {
                     <div class="group relative">
-                        <div class="bg-card border rounded-xl p-8 transition-all relative overflow-hidden h-full flex flex-col justify-between hover:border-primary/20 cursor-pointer">
-                            <div class="space-y-4">
-                                <div class="w-14 h-14 rounded-xl bg-secondary text-primary flex items-center justify-center">
+                        <div class="portal-playlist-row bg-card border rounded-xl p-8 transition-all relative overflow-hidden h-full flex flex-col justify-between hover:border-primary/20 cursor-pointer">
+                            <div class="portal-playlist-main space-y-4">
+                                <div class="portal-playlist-icon w-14 h-14 rounded-xl bg-secondary text-primary flex items-center justify-center">
                                     <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2a2 2 0 0 0-1.66-.9H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2Z"/></svg>
                                 </div>
                                 <div>
@@ -80,17 +80,17 @@
                                 </div>
                             </div>
 
-                            <div class="mt-8 space-y-3">
+                            <div class="portal-playlist-actions mt-8 space-y-3">
                                 <div class="flex items-center justify-between">
                                     <span class="text-sm font-bold text-muted-foreground">@GetGroupCount(group.Name) Snippets</span>
-                                    <div class="w-8 h-8 rounded-md bg-accent flex items-center justify-center text-muted-foreground group-hover:text-primary transition-all">
+                                    <div class="portal-playlist-arrow w-8 h-8 rounded-md bg-accent flex items-center justify-center text-muted-foreground group-hover:text-primary transition-all">
                                         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
                                     </div>
                                 </div>
 
                                 @if (PendingDeleteGroupId == group.Id)
                                 {
-                                    <div class="relative z-20 rounded-xl border border-destructive/30 bg-destructive/5 p-3 space-y-2">
+                                    <div class="portal-playlist-confirm relative z-20 rounded-xl border border-destructive/30 bg-destructive/5 p-3 space-y-2">
                                         <p class="text-xs text-destructive font-semibold">Delete this group? Gists will be kept but unassigned.</p>
                                         <div class="flex items-center gap-2">
                                             <button @onclick="() => ConfirmDeleteGroup(group)" class="px-3 py-1.5 rounded-lg bg-destructive text-destructive-foreground text-xs font-bold">Confirm</button>
@@ -119,11 +119,11 @@
             }
 
             <div class="group">
-                <div class="bg-muted/30 border border-dashed rounded-xl p-8 flex flex-col items-center justify-center text-center h-full space-y-4 hover:bg-muted/50 hover:border-primary/40 transition-all">
-                    <div class="w-14 h-14 rounded-xl bg-background border flex items-center justify-center text-muted-foreground group-hover:text-primary transition-all">
+                <div class="portal-playlist-create bg-muted/30 border border-dashed rounded-xl p-8 flex flex-col items-center justify-center text-center h-full space-y-4 hover:bg-muted/50 hover:border-primary/40 transition-all">
+                    <div class="portal-playlist-icon w-14 h-14 rounded-xl bg-background border flex items-center justify-center text-muted-foreground group-hover:text-primary transition-all">
                         <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
                     </div>
-                    <div class="w-full max-w-xs space-y-3">
+                    <div class="portal-playlist-form w-full max-w-xs space-y-3">
                         <h3 class="text-lg font-bold">New Collection</h3>
                         <p class="text-xs text-muted-foreground font-medium">Group gists by project or topic.</p>
 
