@@ -4,7 +4,7 @@ GistHub is a Blazor WebAssembly progressive web app for discovering, creating, a
 
 ## Overview
 
-Use the **Excel** and **Admin portal** toggle buttons in the header to switch workspace layouts. On narrow screens, the buttons are under **More**. The choice is saved locally and included in Local settings backups; the original Excel ribbon is the default. Admin portal groups navigation into Workspace, Workbench, and Preferences, and presents My Collection as a list of snippet rows. Parent categories keep related child commands directly underneath: click a parent to open or close its dropdown. On narrow screens, use **Toggle workspace navigation** to open the sidebar panel. Appearance presets apply independently to either layout. Quick Access and existing tool workflows remain available.
+Use the **Excel** and **Admin portal** toggle buttons in the header to switch workspace layouts. On narrow screens, the buttons are under **More**. The choice is saved locally and included in Local settings backups; the original Excel ribbon is the default. Admin portal groups navigation into Workspace, Workbench, and Preferences, and presents My Collection, Discovery, and SLH Collection as snippet lists. Parent categories keep related child commands directly underneath: click a parent to open or close its dropdown. On narrow screens, use **Toggle workspace navigation** to open the sidebar panel. Appearance presets apply independently to either layout. Quick Access and existing tool workflows remain available.
 
 The Flutter Web and Android client is included in [GistHub.Flutter](GistHub.Flutter/README.md).
 It shares this repository and has its own [build/release workflow](.github/workflows/flutter.yml).

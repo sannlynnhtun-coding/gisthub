@@ -246,6 +246,23 @@
   overflow: auto;
   border-radius: 6px !important;
 }
+.admin-portal .portal-gist-list[aria-busy="true"] > * {
+  height: 5.5rem;
+  border: 0;
+  border-block-end: 1px solid hsl(var(--border));
+  border-radius: 0;
+}
+.admin-portal .portal-gist-list .neo-gist-card__actions {
+  opacity: 1;
+  transform: none;
+}
+.admin-portal .portal-gist-list .neo-gist-card:not(.neo-gist-card--compact) .neo-gist-card__header {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.admin-portal .portal-gist-list .neo-gist-card:not(.neo-gist-card--compact) .neo-gist-card__header > div {
+  min-width: 0;
+}
 @media (min-width: 1100px) {
   .admin-portal .portal-gist-list .neo-gist-card__body {
     display: grid;

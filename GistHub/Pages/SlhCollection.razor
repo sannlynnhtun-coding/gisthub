@@ -59,7 +59,7 @@
 
     @if (IsLoading && !SlhGists.Any())
     {
-        <div class="gist-collection-grid" aria-busy="true">
+        <div class="gist-collection-grid portal-gist-list" aria-busy="true">
             @for (int i = 0; i < 4; i++)
             {
                 <div class="h-64 bg-muted animate-pulse rounded-xl border border-border"></div>
@@ -81,7 +81,7 @@
     }
     else
     {
-        <div class="gist-collection-grid" aria-label="SLH collection gists">
+        <div class="gist-collection-grid portal-gist-list" aria-label="SLH collection gists">
             @foreach (var gist in FilteredGists)
             {
                 <GistCard

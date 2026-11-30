@@ -65,7 +65,7 @@
 
     @if (IsLoading && !Gists.Any())
     {
-        <div class="gist-masonry" aria-busy="true">
+        <div class="gist-masonry portal-gist-list" aria-busy="true">
             @for (int i = 0; i < 6; i++)
             {
                 <div class="h-64 bg-muted animate-pulse rounded-xl border border-border"></div>
@@ -83,7 +83,7 @@
     else
     {
         <!-- Feed Grid -->
-    <div class="gist-masonry font-primary pb-32" aria-label="Gists">
+    <div class="gist-masonry portal-gist-list font-primary pb-32" aria-label="Gists">
         @foreach (var gist in FilteredGists)
         {
             <GistCard 
