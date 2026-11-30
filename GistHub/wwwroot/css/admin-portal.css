@@ -231,7 +231,7 @@
   width: auto;
   margin: 0;
 }
-:root[data-interface-style] .admin-portal :is(.portal-gist-list .neo-gist-card, .portal-playlist-row) {
+:root[data-interface-style] .admin-portal :is(.portal-gist-list .neo-gist-card, .portal-playlist-row, .portal-trending-placeholder) {
   background: transparent !important;
   border: 0 !important;
   border-block-end: 1px solid hsl(var(--border)) !important;
@@ -329,4 +329,33 @@
   .admin-portal .portal-playlist-actions button,
   .admin-portal .portal-playlist-form :is(input, button) { min-height: 44px; }
   .admin-portal .portal-playlist-actions button { min-width: 44px; }
+}
+
+/* Trending has one availability message in the Admin portal list. */
+.admin-portal .portal-trending-placeholder ~ .portal-trending-placeholder { display: none; }
+.admin-portal .portal-trending-placeholder {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  padding-block: 12px;
+  padding-inline: 4px;
+  text-align: start;
+}
+.admin-portal .portal-trending-placeholder > * { margin-block: 0; }
+.admin-portal .portal-trending-placeholder > :first-child {
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+}
+.admin-portal .portal-trending-placeholder svg { width: 18px; height: 18px; }
+.admin-portal .portal-trending-placeholder h3 {
+  color: hsl(var(--foreground));
+  font-size: 15px;
+}
+.admin-portal .portal-trending-placeholder p {
+  color: hsl(var(--muted-foreground));
+  font-size: 13px;
+  font-weight: 400;
 }
