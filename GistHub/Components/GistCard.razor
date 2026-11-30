@@ -88,7 +88,7 @@
         </div>
 
         <!-- Content -->
-        <div class="@(Compact ? "space-y-2" : "space-y-4") cursor-pointer" @onclick="() => OnView.InvokeAsync(Id)">
+        <div class="neo-gist-card__preview @(Compact ? "space-y-2" : "space-y-4") cursor-pointer" @onclick="() => OnView.InvokeAsync(Id)">
             @if (!Compact)
             {
                 <h3 class="text-base font-semibold leading-snug line-clamp-2 group-hover:text-primary transition-colors antialiased">@(string.IsNullOrEmpty(Description) ? "Untitled Snippet" : Description)</h3>

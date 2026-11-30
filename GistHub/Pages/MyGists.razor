@@ -47,6 +47,14 @@
 }
 
 <div class="neo-page relative flex flex-col gap-6 pb-20">
+    <header class="portal-collection-heading">
+        <h1>My Collection</h1>
+        @if (AppState.IsAuthenticated)
+        {
+            <p>@(BookmarksOnly ? "Bookmarks" : "Gists") <span aria-hidden="true">·</span> @FilteredGists.Count of @TotalGistsCount shown</p>
+        }
+    </header>
+
     <button
         @onclick="ToggleProfileTools"
         class="fixed bottom-24 right-4 z-10 btn btn-outline h-11 w-11 !m-0"
@@ -183,7 +191,7 @@
         }
         else
         {
-            <div class="gist-collection-grid" aria-label="@(BookmarksOnly ? "Reorderable bookmarked gists" : "Gists")">
+            <div class="gist-collection-grid portal-gist-list" aria-label="@(BookmarksOnly ? "Reorderable bookmarked gists" : "Gists")">
                 @foreach (var gist in FilteredGists)
                 {
                     <div @key="gist.Id"

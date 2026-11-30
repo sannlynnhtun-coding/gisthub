@@ -1,7 +1,7 @@
 /* Sidebar geometry is independent of appearance card/button geometry. */
 :root { --portal-nav-radius: 0px; }
 :root:is([data-interface-style="boardui"], [data-interface-style="kit-bencho"], [data-interface-style="kit-beui-pro"], [data-interface-style="kit-obsidian"], [data-interface-style="flat"], [data-interface-style="cruip"]) { --portal-nav-radius: 6px; }
-.neo-main.admin-portal { --portal-sidebar-width: 228px; display: grid; grid-template-columns: var(--portal-sidebar-width) minmax(0, 1fr); grid-template-rows: 58px minmax(0, 1fr); height: 100dvh; }
+.neo-main.admin-portal { --portal-sidebar-width: 244px; display: grid; grid-template-columns: var(--portal-sidebar-width) minmax(0, 1fr); grid-template-rows: 58px minmax(0, 1fr); height: 100dvh; }
 :root[data-interface-style] .neo-main.admin-portal > header.neo-topbar.excel-topbar { grid-column: 2; grid-row: 1; height: 58px; min-height: 58px; border-radius: 0 !important; padding-inline: 24px !important; }
 .admin-portal .excel-topbar .neo-topbar-brand { display: none; }
 .admin-portal .excel-workspace-title { position: static; transform: none; font-size: 14px; font-weight: 500; color: hsl(var(--muted-foreground)); }
@@ -10,7 +10,7 @@
 :root[data-interface-style] .admin-portal > .portal-sidebar {
   grid-column: 1; grid-row: 1 / -1; display: flex; flex-direction: column; min-height: 0; overflow-y: auto;
   border: 0 !important; border-right: 1px solid hsl(var(--border)) !important; border-radius: 0 !important;
-  background: hsl(var(--card)) !important; box-shadow: none !important; padding-block: 10px; padding-inline: 12px; scrollbar-width: thin; overscroll-behavior: contain;
+  background: hsl(var(--background)) !important; box-shadow: none !important; padding-block: 10px; padding-inline: 12px; scrollbar-width: thin; overscroll-behavior: contain;
 }
 .portal-sidebar-brand { display: flex; flex-shrink: 0; align-items: center; gap: 10px; min-height: 38px; padding-block: 4px; padding-inline: 8px; color: hsl(var(--foreground)); text-decoration: none; font-size: 15px; font-weight: 600; }
 .portal-sidebar-brand img { flex-shrink: 0; }
@@ -45,7 +45,7 @@
   .admin-portal .excel-topbar .neo-topbar-brand { display: flex; gap: 8px !important; }
   .admin-portal .excel-workspace-title { display: none; }
   .portal-menu-toggle { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border: 1px solid hsl(var(--border)); color: hsl(var(--foreground)); background: transparent; }
-  :root[data-interface-style] .admin-portal > .portal-sidebar { display: none; grid-column: 1; grid-row: 2; align-self: start; width: min(300px, 86vw); max-height: 100%; z-index: 30; border-bottom: 1px solid hsl(var(--border)) !important; }
+  :root[data-interface-style] .admin-portal > .portal-sidebar { display: none; grid-column: 1; grid-row: 2; align-self: start; width: min(308px, 86vw); max-height: 100%; z-index: 30; border-bottom: 1px solid hsl(var(--border)) !important; }
   :root[data-interface-style] .admin-portal.is-navigation-open > .portal-sidebar { display: flex; }
   .portal-navigation-scrim {
     display: block; grid-column: 1; grid-row: 2; z-index: 25;
@@ -142,4 +142,117 @@
 
 @media (pointer: coarse) {
   :root[data-interface-style] .admin-portal .workspace-ribbon .workspace-tabs > button { min-height: 44px; }
+}
+.portal-collection-heading, .portal-search-label, .portal-search-key { display: none; }
+.admin-portal .portal-nav-section {
+  margin-block: 14px 2px;
+  padding-inline: 10px;
+  color: hsl(var(--muted-foreground));
+  font: 500 11px/16px var(--font-ui);
+}
+.admin-portal .portal-nav-section:first-child { margin-block-start: 2px; }
+.admin-portal .workspace-ribbon .workspace-tabs > button[aria-expanded="true"] .portal-category-icon {
+  color: hsl(var(--primary));
+}
+:root[data-interface-style] .admin-portal .workspace-ribbon .portal-submenu .workspace-commands {
+  padding-inline: 4px 0;
+}
+:root[data-interface-style] .neo-main.admin-portal > .neo-canvas {
+  padding-inline: clamp(16px, 3vw, 46px) !important;
+}
+.admin-portal > .neo-canvas > .neo-content {
+  width: 100%;
+  max-width: 1280px;
+}
+
+.admin-portal .portal-collection-heading { display: block; }
+.admin-portal .portal-collection-heading h1,
+:root[data-interface-style] .admin-portal .dashboard-toolbar > h1 {
+  margin: 0;
+  font: 500 clamp(1.55rem, 3vw, 2.55rem)/1.12 Georgia, serif !important;
+  letter-spacing: -.025em;
+  color: hsl(var(--foreground));
+}
+.admin-portal .portal-collection-heading p {
+  margin-block-start: 6px;
+  color: hsl(var(--muted-foreground));
+  font-size: 13px;
+}
+.admin-portal .dashboard .dashboard-toolbar {
+  row-gap: 12px;
+  padding-block: 8px 14px;
+}
+@media (min-width: 1024px) {
+  .admin-portal .dashboard .dashboard-toolbar > h1 { flex-basis: 100%; }
+}
+@media (min-width: 768px) and (max-width: 1099px) {
+  .neo-main.admin-portal { grid-template-rows: auto minmax(0, 1fr); }
+  :root[data-interface-style] .neo-main.admin-portal > header.neo-topbar.excel-topbar {
+    height: auto;
+    padding-block: 8px !important;
+    padding-inline: 12px !important;
+    gap: 8px;
+  }
+  .admin-portal .excel-workspace-title { flex: 0 1 136px; min-width: 32px; }
+  .admin-portal .excel-topbar .neo-topbar-actions {
+    flex: 1 1 auto;
+    min-width: 0;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+}
+@media (min-width: 1280px) {
+  :root[data-interface-style] .neo-main.admin-portal > .neo-topbar .neo-topbar-search {
+    display: inline-flex;
+    justify-content: flex-start;
+    gap: 8px;
+    width: auto !important;
+    min-height: 34px !important;
+    padding-block: 5px !important;
+    padding-inline: 9px !important;
+    border: 1px solid hsl(var(--border)) !important;
+    border-radius: 7px !important;
+    background: hsl(var(--secondary)) !important;
+  }
+  .admin-portal :is(.portal-search-label, .portal-search-key) { display: inline; white-space: nowrap; }
+  .admin-portal .portal-search-label { font: 500 12px/18px var(--font-ui); }
+  .admin-portal .portal-search-key { padding-inline: 4px; border: 1px solid hsl(var(--border)); border-radius: 4px; font-size: 10px; }
+}
+
+:root[data-interface-style] .admin-portal .portal-gist-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  columns: auto;
+  border-block-start: 1px solid hsl(var(--border));
+}
+:root[data-interface-style] .admin-portal .portal-gist-list > * {
+  min-width: 0;
+  width: auto;
+  margin: 0;
+}
+:root[data-interface-style] .admin-portal .portal-gist-list .neo-gist-card {
+  background: transparent !important;
+  border: 0 !important;
+  border-block-end: 1px solid hsl(var(--border)) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+.admin-portal .portal-gist-list .neo-gist-card__body { padding-block: 12px; padding-inline: 4px; }
+.admin-portal .portal-gist-list .neo-gist-card__preview { min-width: 0; }
+.admin-portal .portal-gist-list .neo-code-preview {
+  max-height: 5.5rem;
+  overflow: auto;
+  border-radius: 6px !important;
+}
+@media (min-width: 1100px) {
+  .admin-portal .portal-gist-list .neo-gist-card__body {
+    display: grid;
+    grid-template-columns: minmax(235px, 1fr) minmax(0, 1.15fr) auto;
+    align-items: center;
+    gap: 16px;
+  }
+  .admin-portal .portal-gist-list :is(.neo-gist-card__header, .neo-gist-card__footer) { margin: 0; }
+  .admin-portal .portal-gist-list .neo-gist-card__footer { padding-block: 0; border: 0; }
 }
