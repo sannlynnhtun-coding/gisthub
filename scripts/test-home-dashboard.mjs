@@ -9,7 +9,7 @@ assert.ok(nav.indexOf('new("home"') < nav.indexOf('new("my-collection"'));
 export async function checkHomeDashboard({ evaluate, send, sessionId, waitFor }) {
   await waitFor("!!document.querySelector('[data-testid=home-dashboard]')", 'Home dashboard', 60000);
   await evaluate(`(() => new Promise((resolve,reject) => {
-    const open=indexedDB.open('GistHubDB',4);
+    const open=indexedDB.open('GistHubDB');
     open.onerror=()=>reject(open.error);
     open.onsuccess=()=>{
       const db=open.result, tx=db.transaction('profiles','readwrite');
