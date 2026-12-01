@@ -1,3 +1,20 @@
+window.addMarkdownCodeCopyButton = (code) => {
+    const pre = code.parentElement;
+    if (pre.tagName !== 'PRE' || pre.parentElement.classList.contains('markdown-code-copy')) return;
+
+    const source = code.textContent;
+    const wrapper = document.createElement('div');
+    wrapper.className = 'markdown-code-copy';
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.title = 'Copy code';
+    button.setAttribute('aria-label', 'Copy code');
+    button.innerHTML = '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2"/></svg>';
+    button.addEventListener('click', () => window.copyToClipboard(source));
+    pre.replaceWith(wrapper);
+    wrapper.append(pre, button);
+};
+
 window.highlightGistPreview = (element, source, language, filename) => {
     if (!element) return;
     // Reset from source, never from highlighted HTML, when a cached file changes.

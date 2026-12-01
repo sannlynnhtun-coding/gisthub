@@ -1895,6 +1895,42 @@
 .neo-markdown-preview :is(pre, code) { font-family: var(--font-code); font-size: .95em; }
 .neo-markdown-preview pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: .5em; background: hsl(var(--muted)); border-radius: .25rem; }
 .neo-markdown-preview pre code.hljs { padding: 0; background: transparent; white-space: inherit; overflow: visible; }
+
+.markdown-code-copy {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  margin-block: 1.714em;
+  background: #282c34;
+  border-radius: .375rem;
+}
+
+.prose .markdown-code-copy > pre {
+  margin-block: 0;
+}
+
+.markdown-code-copy > button {
+  display: grid;
+  place-items: center;
+  inline-size: 2rem;
+  block-size: 2rem;
+  margin: .375rem;
+  padding-block: 0;
+  border: 1px solid #626b78;
+  border-radius: .375rem;
+  background: #282c34;
+  color: #d1d5db;
+}
+
+.markdown-code-copy > button:hover {
+  background: #414854;
+  color: white;
+}
+
+.markdown-code-copy > button:focus-visible {
+  outline: 2px solid #93c5fd;
+  outline-offset: 2px;
+}
 .neo-markdown-preview table { width: 100%; border-collapse: collapse; }
 .neo-markdown-preview :is(th, td) { border: 1px solid hsl(var(--border)); padding: .35em .5em; text-align: left; }
 
