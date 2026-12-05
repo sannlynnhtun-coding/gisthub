@@ -111,7 +111,7 @@
     {
         "home" or "my-collection" or "new-snippet" => "Workspace",
         "playlists" or "slh-collection" => "Collections",
-        "discovery" or "trending" => "Explore",
+        "discovery" or "trending" or "dashboard" => "Explore",
         "agent-skills" or "tools-guide" or "visual-studio-shortcuts" => "Resources",
         "password-generator" or "cron-expression" => "Utilities",
         "json-parser" or "json-to-table" => "JSON",
@@ -134,6 +134,7 @@
         new("slh-collection", "SLH Collection", "Home"),
         new("discovery", "Discovery", "Discover"),
         new("trending", "Trending Now", "Discover"),
+        new("dashboard", "Repository Dashboard", "Discover"),
         new("agent-skills", "AI Tools & Skills", "Tools"),
         new("tools-guide", "Tools Guide", "Tools"),
         new("visual-studio-shortcuts", "Visual Studio Shortcuts", "Tools"),
@@ -184,6 +185,7 @@
     private IEnumerable<RibbonCommand> DisplayedCommands => SelectedTab == "Quick Access"
         ? VisibleQuickCommands : Commands.Where(c => c.Tab == SelectedTab);
     [Parameter] public EventCallback<(string Name, ElementReference Trigger)> OnOpenWorkbenchTool { get; set; }
+    [Parameter] public EventCallback<IReadOnlyList<string>> OnQuickToolsChanged { get; set; }
     [Parameter] public EventCallback OnToggleSidebar { get; set; }
     [Parameter] public bool IsSidebarCollapsed { get; set; }
     public ValueTask FocusToolsAsync() => TabButtons["Tools"].FocusAsync();
@@ -206,6 +208,7 @@
             }
             catch (JSException) { Status = "Quick Access could not be loaded. Add commands to start a new list."; }
             Loaded = true;
+            await PublishQuickToolsAsync();
             StateHasChanged();
         }
         if (FocusAfterRemove is { } id)
@@ -239,11 +242,17 @@
             await Module.InvokeVoidAsync("save", next);
             QuickIds = next;
             Status = message;
+            await PublishQuickToolsAsync();
             return true;
         }
         catch (JSException) { Status = "Quick Access could not be saved. Your saved order has been kept."; return false; }
         finally { Saving = false; }
     }
+
+    private Task PublishQuickToolsAsync() => OnQuickToolsChanged.InvokeAsync(VisibleQuickCommands
+        .Where(command => command.Tab is ("Tools" or "Data" or "Markdown" or "Diagrams" or "Media") && command.Id != "tools-guide")
+        .Select(command => command.Name)
+        .ToArray());
 
     private void BeginDrag(string id)
     {
@@ -320,6 +329,9 @@
                 break;
             case "trending":
                 <NavLink href="trending"><svg class="ribbon-command-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><use href="icons/gitpulse.svg#chart"/></svg><span>Trending Now</span></NavLink>
+                break;
+            case "dashboard":
+                <NavLink href="dashboard"><svg class="ribbon-command-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><use href="icons/gitpulse.svg#chart"/></svg><span>Repository Dashboard</span></NavLink>
                 break;
             case "agent-skills":
                 <button type="button" @ref='ToolTriggers["AI Tools & Skills"]' @onclick='() => OnOpenWorkbenchTool.InvokeAsync(("AI Tools & Skills", ToolTriggers["AI Tools & Skills"]))' class="ribbon-tool" title="AI Tools &amp; Skills" data-testid='@(SelectedTab == "Quick Access" ? "quick-agent-skills-menu-item" : "agent-skills-menu-item")'>

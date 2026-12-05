@@ -78,7 +78,7 @@
         {
             <button type="button" class="portal-navigation-scrim" tabindex="-1" aria-label="Close workspace navigation" @onclick="CloseMobileNavigation"></button>
         }
-        <NavMenu @ref="WorkspaceNavigation" OnOpenWorkbenchTool="OpenWorkbenchTool" OnToggleSidebar="ToggleSidebar" OnNavigationEscape="CloseMobileNavigation" IsAdminPortal="IsAdminPortal" IsSidebarCollapsed="@(IsAdminPortal && IsSidebarCollapsed)" />
+        <NavMenu @ref="WorkspaceNavigation" OnOpenWorkbenchTool="OpenWorkbenchTool" OnQuickToolsChanged="SetQuickTools" OnToggleSidebar="ToggleSidebar" OnNavigationEscape="CloseMobileNavigation" IsAdminPortal="IsAdminPortal" IsSidebarCollapsed="@(IsAdminPortal && IsSidebarCollapsed)" />
         @if (WorkspaceLayoutError is not null) { <p role="status" class="workspace-layout-error">@WorkspaceLayoutError</p> }
 
         <div @onfocusin="DismissMobileNavigation" class="neo-canvas flex-1 overflow-y-auto p-6 md:p-10 custom-scrollbar @(IsToolWorkspaceVisible ? "neo-canvas--tool" : "")">
@@ -103,7 +103,9 @@
                 else
                 {
                     <CascadingValue Name="OpenWorkbenchTool" Value="OpenWorkbenchTool">
-                        @if (RoutedTool is null) { @Body }
+                        <CascadingValue Name="PinnedQuickTools" Value="PinnedQuickTools">
+                            @if (RoutedTool is null) { @Body }
+                        </CascadingValue>
                     </CascadingValue>
                 }
             </div>
@@ -156,7 +158,7 @@
     {
         "" => "Home", "my-gists" => "My Collection", "discovery" => "Discovery", "collections" => "Playlists",
         "slh-collection" => "SLH Collection", "editor" => "Snippet Editor", "settings" => "Local settings",
-        "trending" => "Trending Now", "login" => "Connect GitHub", _ => "Workspace"
+        "trending" => "Trending Now", "dashboard" => "Repository Dashboard", "login" => "Connect GitHub", _ => "Workspace"
     });
     private bool IsNavigationOpen;
     private void DismissMobileNavigation() => IsNavigationOpen = false;
@@ -187,6 +189,8 @@
     private bool ShouldRestoreToolsFocus { get; set; }
     private bool ShouldRestoreSearchFocus { get; set; }
     private NavMenu? WorkspaceNavigation;
+    private IReadOnlyList<string> PinnedQuickTools = [];
+    private void SetQuickTools(IReadOnlyList<string> tools) => PinnedQuickTools = tools;
     private ToolWorkspace? ToolWorkspaceHost;
     private string? GuideToolName;
     private ElementReference GlobalSearchTrigger { get; set; }

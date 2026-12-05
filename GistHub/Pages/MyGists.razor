@@ -333,12 +333,14 @@
 
     private List<string> GroupNames => Groups.Select(g => g.Name).ToList();
 
-    private List<LocalGist> FilteredGists => LocalGists.Where(g =>
-        (!BookmarksOnly || g.IsBookmarked) && IsInSelectedCollection(g))
-    .OrderBy(g => BookmarksOnly && g.IsBookmarked && g.BookmarkOrder > 0 ? 0 : 1)
-    .ThenBy(g => BookmarksOnly && g.IsBookmarked && g.BookmarkOrder > 0 ? g.BookmarkOrder : int.MaxValue)
-    .ThenByDescending(g => g.UpdatedAt)
-    .ToList();
+    private List<LocalGist> FilteredGists
+    {
+        get
+        {
+            var gists = LocalGists.Where(IsInSelectedCollection);
+            return (BookmarksOnly ? gists.InBookmarkOrder() : gists.OrderByDescending(g => g.UpdatedAt)).ToList();
+        }
+    }
 
     private int TotalGistsCount => LocalGists.Count;
     private int PublicGistsCount => LocalGists.Count(g => g.Public);
@@ -661,12 +663,7 @@
             return;
         }
 
-        var orderedBookmarks = LocalGists
-            .Where(gist => gist.IsBookmarked)
-            .OrderBy(gist => gist.BookmarkOrder > 0 ? 0 : 1)
-            .ThenBy(gist => gist.BookmarkOrder > 0 ? gist.BookmarkOrder : int.MaxValue)
-            .ThenByDescending(gist => gist.UpdatedAt)
-            .ToList();
+        var orderedBookmarks = LocalGists.InBookmarkOrder().ToList();
         var dragged = orderedBookmarks.FirstOrDefault(gist => gist.Id == DraggedBookmarkId);
         var targetIndex = orderedBookmarks.FindIndex(gist => gist.Id == targetId);
 

@@ -2,12 +2,14 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 const start = await readFile(new URL('../GistHub/Pages/Start.razor', import.meta.url), 'utf8');
-assert.ok(start.includes('@page "/"') && !start.includes('dashboard-username'));
+assert.ok(start.includes('@page "/dashboard"') && !start.includes('dashboard-username'));
 const nav = await readFile(new URL('../GistHub/Layout/NavMenu.razor', import.meta.url), 'utf8');
 assert.ok(nav.indexOf('new("home"') < nav.indexOf('new("my-collection"'));
 
 export async function checkHomeDashboard({ evaluate, send, sessionId, waitFor }) {
-  await waitFor("!!document.querySelector('[data-testid=home-dashboard]')", 'Home dashboard', 60000);
+  const dashboardUrl = new URL('dashboard', await evaluate('document.baseURI')).href;
+  await send('Page.navigate', { url: dashboardUrl }, sessionId);
+  await waitFor("!!document.querySelector('[data-testid=home-dashboard]')", 'Repository Dashboard', 60000);
   await evaluate(`(() => new Promise((resolve,reject) => {
     const open=indexedDB.open('GistHubDB');
     open.onerror=()=>reject(open.error);

@@ -23,10 +23,8 @@ public static class BookmarkBackupSerializer
         ArgumentException.ThrowIfNullOrWhiteSpace(githubUsername);
 
         var bookmarks = gists
-            .Where(gist => gist.IsBookmarked && !string.IsNullOrWhiteSpace(gist.Id))
-            .OrderBy(gist => gist.BookmarkOrder > 0 ? 0 : 1)
-            .ThenBy(gist => gist.BookmarkOrder > 0 ? gist.BookmarkOrder : int.MaxValue)
-            .ThenByDescending(gist => gist.UpdatedAt)
+            .Where(gist => !string.IsNullOrWhiteSpace(gist.Id))
+            .InBookmarkOrder()
             .Select((gist, index) => new BookmarkBackupItem
             {
                 GistId = gist.Id,
@@ -53,10 +51,7 @@ public static class BookmarkBackupSerializer
         var localGists = gists.ToList();
         var localIds = localGists.Select(gist => gist.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
         return localGists
-            .Where(gist => gist.IsBookmarked)
-            .OrderBy(gist => gist.BookmarkOrder > 0 ? 0 : 1)
-            .ThenBy(gist => gist.BookmarkOrder > 0 ? gist.BookmarkOrder : int.MaxValue)
-            .ThenByDescending(gist => gist.UpdatedAt)
+            .InBookmarkOrder()
             .Select(gist => gist.Id)
             .Concat(bookmarks.OrderBy(item => item.Order).Select(item => item.GistId.Trim()).Where(localIds.Contains))
             .Distinct(StringComparer.OrdinalIgnoreCase)

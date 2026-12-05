@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { mkdir,writeFile } from 'node:fs/promises';
 
 export async function checkGitPulseAppearance({evaluate,send,sessionId,waitFor}) {
- await waitFor(`!!document.querySelector('[data-testid="home-dashboard"]')`,'GitPulse Home',60000);
+ const dashboardUrl = new URL('dashboard', await evaluate('document.baseURI')).href;
+ await send('Page.navigate', { url: dashboardUrl }, sessionId);
+ await waitFor(`!!document.querySelector('[data-testid="home-dashboard"]')`,'Repository Dashboard',60000);
  assert.deepEqual(await evaluate(`({theme:getGistHubTheme(),style:getGistHubStyle(),font:getGistHubFont()})`),{theme:'gitpulse-dark',style:'gitpulse',font:'plus-jakarta-sans'});
  const states=[];
  for (const layout of ['excel','admin']) {

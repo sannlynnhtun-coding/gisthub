@@ -20,7 +20,7 @@ Additional features include a curated SLH collection, Markdown and Mermaid rende
 
 ## Application workflow
 
-1. **Start** - `/` opens My Collection, showing bookmarked gists when bookmarks exist. Discovery is available at `/discovery`.
+1. **Start** - `/` shows the first three bookmarked gists in their saved order, followed by Quick Tools. Open My Collection to see all bookmarks.
 2. **Connect GitHub** - `/login` validates a Personal Access Token against GitHub's `/user` endpoint, then saves the named profile in browser IndexedDB.
 3. **Build the local cache** - a new profile initially fetches full content for up to 30 gists. Later syncs from **My Gists** refresh the account's cached gists, re-parse tags from descriptions, and preserve local bookmarks, bookmark order, and collection assignments.
 4. **Manage gists** - create, edit, delete, clone, or import JSON. These operations call the GitHub API and then update the local cache.
@@ -141,7 +141,9 @@ The solution does not currently include an automated .NET test project, so the R
 
 | Route | Purpose |
 | --- | --- |
-| `/` | Public discovery feed and GitHub-user lookup |
+| `/` | Bookmarked prompts and Quick Tools |
+| `/discovery` | Public discovery feed and GitHub-user lookup |
+| `/dashboard` | Repository Dashboard |
 | `/login` | Token validation and saved-profile selection |
 | `/my-gists` | Cached personal library, sync, search, bookmarks, and import |
 | `/editor` | Create a gist |
@@ -187,9 +189,9 @@ Deployment requires these repository secrets:
 - `VERCEL_ORG_ID`
 - `VERCEL_PROJECT_ID`
 
-## Home dashboard
+## Repository Dashboard
 
-Home is the default landing page and the first destination in the Home command group; My Collection follows it with its existing favorites view and direct collection links. Both Excel and Admin portal use the same navigation and saved Quick Access preferences.
+Open **Discover → Repository Dashboard** in either workspace layout.
 
 Load a public GitHub username to explore its latest 100 updated public repositories, inspect repository details, copy clone commands and export the loaded report. Summaries disclose their loaded scope; a full page may be incomplete. The dashboard follows the existing appearance picker. Benchmark and contributor-cadence views contain explicitly labeled demonstrations, and unmeasured security checks are shown as unavailable. Viewing a developer does not switch your profile or change your collection.
 

@@ -229,6 +229,10 @@ try {
     const { checkHomeDashboard } = await import('./test-home-dashboard.mjs');
     await checkHomeDashboard({ evaluate, send, sessionId, waitFor });
   }
+  if (process.env.BROWSER_CHECK_HOME_WORKSPACE === "1") {
+    const { checkHomeWorkspace } = await import('./test-home-workspace.mjs');
+    await checkHomeWorkspace({ evaluate, send, sessionId, waitFor });
+  }
 
   if (process.env.BROWSER_CHECK_PROFILE === "1") {
     const { checkProfileMenu } = await import('./test-profile-menu.mjs');

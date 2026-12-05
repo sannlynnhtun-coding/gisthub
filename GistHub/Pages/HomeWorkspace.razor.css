@@ -1,0 +1,58 @@
+.home-workspace {
+    display: grid;
+    gap: 1.75rem;
+}
+
+.home-section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: .75rem;
+    margin-block-end: 1rem;
+}
+
+.home-prompt-search {
+    inline-size: min(100%, 20rem);
+    min-block-size: 2.75rem;
+    padding-block: .5rem;
+    padding-inline: .75rem;
+    border-radius: .5rem;
+    font-size: .875rem;
+}
+
+.home-prompt-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+    gap: 1rem;
+}
+
+.home-prompt-grid ::deep .neo-code-preview {
+    max-block-size: 7rem;
+}
+
+.home-prompt-grid ::deep .neo-gist-card {
+    block-size: 100%;
+}
+
+.home-section-link {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 2.75rem;
+    padding-block: .25rem;
+    font-weight: 600;
+    font-size: .875rem;
+    text-decoration: underline;
+    text-underline-offset: .2em;
+}
+
+.home-tools-section {
+    border-block-start: 1px solid hsl(var(--border));
+    padding-block: 1rem;
+}
+
+.home-tool-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem;
+}
