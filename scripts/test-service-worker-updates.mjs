@@ -57,8 +57,13 @@ assert.equal(steps.at(-1), 'claimed clients');
 
 let reloads = 0;
 let updates = 0;
+let finishUpdate;
+const updateFailures = [];
 const workers = new EventTarget();
-workers.register = async () => ({ update: async () => { updates++; } });
+const activeRegistration = { active: { state: 'activated' }, update: async () => { updates++; } };
+let currentRegistration;
+workers.register = async () => ({ update: () => assert.fail('must use the current registration') });
+workers.getRegistration = async () => currentRegistration;
 const document = {
   visibilityState: 'hidden',
   addEventListener(name, handler) {
@@ -70,6 +75,7 @@ runInNewContext(registration, {
   navigator: { serviceWorker: workers },
   document,
   window: { location: { reload: () => { reloads++; } } },
+  console: { debug: (...args) => updateFailures.push(args) },
 });
 workers.controller = {};
 workers.dispatchEvent(new Event('controllerchange'));
@@ -78,7 +84,32 @@ await document.changeVisibility();
 assert.equal(updates, 0);
 document.visibilityState = 'visible';
 await document.changeVisibility();
+assert.equal(updates, 0, 'a stale controller without a registration cannot update');
+currentRegistration = { ...activeRegistration, installing: {} };
+await document.changeVisibility();
+assert.equal(updates, 0, 'an installing worker already has an update in progress');
+currentRegistration = activeRegistration;
+await document.changeVisibility();
 assert.equal(updates, 1, 'returning to the app checks for an update');
+
+currentRegistration = { ...activeRegistration, update: () => new Promise(resolve => { updates++; finishUpdate = resolve; }) };
+const pendingUpdate = document.changeVisibility();
+await document.changeVisibility();
+assert.equal(updates, 2, 'rapid focus changes share the in-progress update');
+finishUpdate();
+await pendingUpdate;
+
+currentRegistration = { ...activeRegistration, update: async () => { throw new DOMException('Registration changed', 'InvalidStateError'); } };
+await document.changeVisibility();
+assert.equal(updateFailures.length, 0, 'a registration race is retried on the next visit');
+currentRegistration = { ...activeRegistration, update: async () => { throw new TypeError('Script fetch failed'); } };
+await document.changeVisibility();
+await document.changeVisibility();
+assert.equal(updateFailures.length, 1, 'consecutive script-fetch failures are reported once');
+currentRegistration = activeRegistration;
+await document.changeVisibility();
+assert.equal(updates, 3, 'update checks recover after a failure');
+
 workers.controller = {};
 workers.dispatchEvent(new Event('controllerchange'));
 workers.dispatchEvent(new Event('controllerchange'));

@@ -318,6 +318,8 @@
             const workers = navigator.serviceWorker;
             let hadController = !!workers.controller;
             let reloading = false;
+            let updateInProgress = false;
+            let updateFailureReported = false;
             workers.addEventListener('controllerchange', () => {
                 if (!workers.controller || reloading) return;
                 if (hadController) {
@@ -330,12 +332,23 @@
             window.gistHubServiceWorkerReady = workers.register('service-worker.js', { updateViaCache: 'none' });
             window.gistHubServiceWorkerReady.catch(error => console.warn('Service worker registration failed:', error));
             document.addEventListener('visibilitychange', async () => {
-                if (document.visibilityState !== 'visible') return;
+                if (document.visibilityState !== 'visible' || !workers.controller || reloading || updateInProgress) return;
+
+                updateInProgress = true;
                 try {
-                    const registration = await window.gistHubServiceWorkerReady;
+                    const registration = await workers.getRegistration();
+                    if (registration?.active?.state !== 'activated' || registration.installing || registration.waiting) return;
+
                     await registration.update();
+                    updateFailureReported = false;
                 } catch (error) {
-                    console.debug('Service worker update check failed:', error);
+                    // The registration can disappear or change while Chrome is scheduling the update.
+                    if (error.name !== 'InvalidStateError' && !updateFailureReported) {
+                        console.debug('Service worker update check failed:', error);
+                        updateFailureReported = true;
+                    }
+                } finally {
+                    updateInProgress = false;
                 }
             });
         }
