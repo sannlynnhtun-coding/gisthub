@@ -33,7 +33,7 @@
 
     @if (!string.IsNullOrWhiteSpace(ErrorMessage))
     {
-        <div class="p-4 rounded-xl border border-border bg-[#FDEBEC] text-sm text-[#9F2F2D] font-semibold">
+        <div role="alert" class="p-4 rounded-xl border border-border bg-[#FDEBEC] text-sm text-[#9F2F2D] font-semibold">
             @ErrorMessage
         </div>
     }
@@ -281,12 +281,16 @@
 
     private string BuildGithubErrorMessage(string action)
     {
+        const string writeAccess = "To publish, use a classic token with the gist scope or a fine-grained token with Gists read and write permission. Reconnect this account with the updated token.";
         var error = Github.LastError;
         if (error == null)
         {
-            return action == "load"
-                ? "Could not load this snippet from GitHub."
-                : "Could not save this snippet to GitHub.";
+            return action switch
+            {
+                "load" => "Could not load this snippet from GitHub.",
+                "publish" => "Could not publish this snippet to GitHub.",
+                _ => "Could not save this snippet to GitHub."
+            };
         }
 
         var detail = string.IsNullOrWhiteSpace(error.Message)
@@ -295,6 +299,9 @@
 
         return error.StatusCode switch
         {
+            HttpStatusCode.Unauthorized => "GitHub could not authenticate this account. Reconnect it with a valid token and try again.",
+            _ when error.IsRateLimited => "GitHub's rate limit was reached. Wait a moment and try again.",
+            HttpStatusCode.Forbidden or HttpStatusCode.NotFound when action == "publish" => $"GitHub could not publish this snippet. {writeAccess}",
             HttpStatusCode.Forbidden => $"GitHub rejected this request: {detail}. Your token needs Gists write permission.",
             HttpStatusCode.NotFound => $"Snippet not found on GitHub: {detail}. It may be deleted, owned by another account, or this local cache has a stale ID.",
             HttpStatusCode.UnprocessableEntity => $"GitHub rejected the filename or content: {detail}. Check the filename and try again.",
@@ -377,7 +384,7 @@
             }
             else
             {
-                ErrorMessage = BuildGithubErrorMessage("save");
+                ErrorMessage = BuildGithubErrorMessage(string.IsNullOrEmpty(GistId) ? "publish" : "save");
             }
         }
         catch (Exception ex)

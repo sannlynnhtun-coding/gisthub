@@ -213,6 +213,10 @@ try {
   await delay(waitMs);
 
   const verificationFailures = [];
+  if (process.env.BROWSER_CHECK_FIRST_SIGN_IN === "1") {
+    const { checkFirstSignIn } = await import('./test-first-sign-in.mjs');
+    await checkFirstSignIn({ evaluate, waitFor });
+  }
   if (process.env.BROWSER_CHECK_V2_MENU === "1") {
     const { checkV2Menu } = await import('./test-v2-menu.mjs');
     await checkV2Menu({ evaluate, send, sessionId, waitFor });

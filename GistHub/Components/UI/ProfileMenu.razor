@@ -20,8 +20,12 @@
             </div>
         </div>
         <p class="profile-section-label profile-accounts">Your accounts</p>
-        <button type="button" class="profile-signout" aria-expanded="@ShowAccounts" aria-controls="profile-account-list" @onclick="ToggleAccountsAsync">Switch accounts</button>
+        <button type="button" class="profile-signout" aria-expanded="@(ShowAccounts ? "true" : "false")" aria-controls="profile-account-list" @onclick="ToggleAccountsAsync">Switch accounts</button>
         <div id="profile-account-list" hidden="@(!ShowAccounts)" class="space-y-2 max-h-80 overflow-y-auto">
+            @if (IsLoadingAccounts)
+            {
+                <p role="status">Loading saved accounts…</p>
+            }
             @if (AccountsError is not null) { <p role="alert">@AccountsError</p> }
             @foreach (var account in SavedProfiles)
             {
@@ -73,17 +77,31 @@ else
     private bool IsLogoutConfirmOpen;
     private ElementReference Avatar;
     private bool ShowAccounts;
+    private bool IsLoadingAccounts;
     private List<GistProfile> SavedProfiles = new();
     private string? AccountsError;
     protected override void OnInitialized() => AppState.OnChange += StateHasChanged;
     private async Task ToggleAccountsAsync()
     {
         ShowAccounts = !ShowAccounts;
-        if (!ShowAccounts) return;
+        if (!ShowAccounts || IsLoadingAccounts)
+            return;
+
+        IsLoadingAccounts = true;
         AccountsError = null;
         SavedProfiles.Clear();
-        try { SavedProfiles = await Storage.GetProfilesAsync(); }
-        catch (Exception) { AccountsError = "Could not load saved accounts. Close and reopen Switch accounts to retry."; }
+        try
+        {
+            SavedProfiles = await Storage.GetProfilesAsync();
+        }
+        catch (Exception)
+        {
+            AccountsError = "Could not load saved accounts. Close and reopen Switch accounts to retry.";
+        }
+        finally
+        {
+            IsLoadingAccounts = false;
+        }
     }
     private void SelectProfile(GistProfile profile)
     {

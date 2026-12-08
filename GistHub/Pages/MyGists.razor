@@ -170,11 +170,23 @@
             <button @onclick='() => Navigation.NavigateTo("/login")' class="mt-4 btn btn-primary btn-md">Connect Now</button>
         </div>
     }
-    else if (!LocalGists.Any() && !IsSyncing)
+    else if (LocalGists.Count == 0)
     {
         <div class="flex flex-col items-center justify-center py-20 border border-dashed rounded-xl bg-muted/20">
             <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-database-zap text-muted-foreground mb-4"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5V19A9 3 0 0 0 21 19V5"/><path d="M3 12A9 3 0 0 0 21 12"/><path d="M11 20l2-1h5l1 2"/></svg>
-            <p class="text-sm font-medium text-muted-foreground">Pulling your gists from GitHub...</p>
+            @if (IsSyncing || IsLoadingCollection)
+            {
+                <p role="status" class="text-sm font-medium text-muted-foreground">@(IsSyncing ? "Pulling your gists from GitHub…" : "Loading My Collection…")</p>
+            }
+            else if (!string.IsNullOrWhiteSpace(SyncError))
+            {
+                <button type="button" @onclick="SyncGists" class="btn btn-secondary btn-md">Retry sync</button>
+            }
+            else
+            {
+                <p role="status" class="text-sm font-medium text-muted-foreground">No gist files yet.</p>
+                <button type="button" @onclick='() => Navigation.NavigateTo("/editor")' class="btn btn-primary btn-md mt-4">New Snippet</button>
+            }
         </div>
     }
     else
@@ -314,6 +326,7 @@
     private List<LocalGist> LocalGists = new();
     private List<GistGroup> Groups = new();
     private bool IsSyncing = false;
+    private bool IsLoadingCollection = true;
     private bool IsProfileToolsVisible = false;
     private bool BookmarksOnly = false;
     private string GroupMessage = "";
@@ -510,13 +523,33 @@
 
     protected override async Task OnInitializedAsync()
     {
-        await LoadLocalGists();
-        await LoadGroups();
+        #region Load the cached collection
 
-        if (AppState.IsAuthenticated && !LocalGists.Any())
+        try
+        {
+            await LoadLocalGists();
+            await LoadGroups();
+        }
+        catch (Exception)
+        {
+            SyncError = "Could not load My Collection. Try syncing again.";
+            return;
+        }
+        finally
+        {
+            IsLoadingCollection = false;
+        }
+
+        #endregion
+
+        #region Pull from GitHub when the local collection is empty
+
+        if (AppState.IsAuthenticated && LocalGists.Count == 0)
         {
             await SyncGists();
         }
+
+        #endregion
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
