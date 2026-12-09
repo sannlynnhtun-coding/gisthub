@@ -82,11 +82,14 @@
         @if (WorkspaceLayoutError is not null) { <p role="status" class="workspace-layout-error">@WorkspaceLayoutError</p> }
         @if (AppState.CurrentProfile is { IsGistScopeMissing: true } profile)
         {
-            <p role="status" data-testid="gist-scope-warning" class="bg-[#FBF3DB] text-[#956400] border-b border-border px-4 py-2 text-sm">
-                Signed in as <strong>@@@profile.GithubUsername</strong>. This token can’t publish snippets because it’s missing the <code>gist</code> scope.
-                <a href="https://github.com/settings/tokens" target="_blank" rel="noopener noreferrer" class="font-semibold underline">Update your GitHub token</a>,
-                then <NavLink href="login" class="font-semibold underline">reconnect the account</NavLink>.
-            </p>
+            <div data-testid="gist-scope-warning" class="flex items-center gap-2 bg-[#FBF3DB] text-[#956400] border-b border-border px-4 py-2 text-sm">
+                <p role="status">
+                    Signed in as <strong>@@@profile.GithubUsername</strong>. This token can’t publish snippets because it’s missing the <code>gist</code> scope.
+                    <a href="https://github.com/settings/tokens" target="_blank" rel="noopener noreferrer" class="font-semibold underline">Update your GitHub token</a>,
+                    then <NavLink href="login" class="font-semibold underline">reconnect the account</NavLink>.
+                </p>
+                <GithubTokenHelp />
+            </div>
         }
 
         <div @onfocusin="DismissMobileNavigation" class="neo-canvas flex-1 overflow-y-auto p-6 md:p-10 custom-scrollbar @(IsToolWorkspaceVisible ? "neo-canvas--tool" : "")">

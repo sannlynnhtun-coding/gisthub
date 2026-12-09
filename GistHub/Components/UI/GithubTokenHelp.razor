@@ -1,0 +1,19 @@
+<button type="button" popovertarget="github-token-help" aria-haspopup="dialog" aria-label="How to generate a GitHub token" title="How to generate a GitHub token" class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-current text-sm font-bold hover:bg-accent hover:text-accent-foreground">
+    <span aria-hidden="true">i</span>
+</button>
+
+<div id="github-token-help" popover="auto" role="dialog" aria-labelledby="github-token-help-title" class="!m-auto w-[calc(100%_-_2rem)] max-w-md max-h-[calc(100dvh_-_2rem)] overflow-y-auto rounded-xl border border-border bg-card p-5 text-foreground shadow-xl">
+    <div class="flex items-center justify-between gap-3">
+        <h2 id="github-token-help-title" class="text-lg font-bold">Generate a GitHub token</h2>
+        <button type="button" popovertarget="github-token-help" popovertargetaction="hide" aria-label="Close token instructions" class="btn btn-outline btn-icon">
+            <span aria-hidden="true">×</span>
+        </button>
+    </div>
+    <ol class="mt-3 list-decimal space-y-2 pl-5 text-sm">
+        <li>In GitHub, go to <strong>Settings → Developer settings → Personal access tokens → Tokens (classic)</strong>.</li>
+        <li>Choose <strong>Generate new token (classic)</strong>, enter a name such as GistHub, and pick an expiration.</li>
+        <li>Select the <strong>gist</strong> scope so you can publish snippets, then click <strong>Generate token</strong>.</li>
+        <li>Copy the token GitHub displays and paste it into <strong>Personal Access Token</strong> on the GistHub login page. Select <strong>Verify and Connect</strong>.</li>
+    </ol>
+    <a href="https://github.com/settings/tokens/new" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-md mt-4">Generate a classic token on GitHub</a>
+</div>

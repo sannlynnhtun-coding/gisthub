@@ -64,6 +64,12 @@ export async function checkFirstSignIn({ evaluate, waitFor }) {
   await login('Bob', ' ghp_bob-repo-fixture ');
   await waitFor(`document.querySelector('${warning}')?.textContent.includes('missing the gist scope')`, 'scope warning after successful sign-in');
   assert.equal(await evaluate("fixture.requests.some(request => request.method === 'POST')"), false, 'sign-in does not probe by publishing');
+  await click(`${warning} [aria-label="How to generate a GitHub token"]`);
+  await waitFor("document.querySelector('#github-token-help').matches(':popover-open')", 'token instructions from the warning');
+  assert.equal(await evaluate("document.querySelector('#github-token-help a').href"), 'https://github.com/settings/tokens/new');
+  assert.equal(await evaluate('location.pathname'), '/', 'opening help stays on the current page');
+  await click('#github-token-help [aria-label="Close token instructions"]');
+  await waitFor("!document.querySelector('#github-token-help').matches(':popover-open')", 'closed token instructions');
   await openAccounts();
   await waitFor(`!!document.querySelector('[aria-label="Switch to alice"]') &&
     document.querySelector('[aria-label="Switch to bob"]')?.getAttribute('aria-current') === 'true'`, 'both accounts on the first open');

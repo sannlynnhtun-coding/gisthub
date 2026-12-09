@@ -9,10 +9,10 @@ export async function checkLoginToast({evaluate, send, sessionId, waitFor}) {
     for(const field of fields){assert.equal(field.label,true);assert.ok(field.gap>=8,'icon must not overlap input text');assert.ok(field.width>200);}
     assert.match(fields[1].font,/JetBrains Mono/);
     assert.equal(await evaluate(`document.documentElement.scrollWidth>innerWidth+1`),false);
-    await evaluate(`document.querySelector('[popovertarget="login-token-help"]').click()`);
-    await waitFor(`document.querySelector('#login-token-help').matches(':popover-open')`, 'GitHub token instructions');
+    await evaluate(`document.querySelector('[popovertarget="github-token-help"]').click()`);
+    await waitFor(`document.querySelector('#github-token-help').matches(':popover-open')`, 'GitHub token instructions');
     const help = await evaluate(`(() => {
-      const panel = document.querySelector('#login-token-help');
+      const panel = document.querySelector('#github-token-help');
       const rect = panel.getBoundingClientRect();
       return { left: rect.left, right: rect.right, steps: panel.querySelectorAll('li').length,
         link: panel.querySelector('a').href, text: panel.textContent };
@@ -28,7 +28,7 @@ export async function checkLoginToast({evaluate, send, sessionId, waitFor}) {
     } else {
       await evaluate(`document.querySelector('[aria-label="Close token instructions"]').click()`);
     }
-    await waitFor(`!document.querySelector('#login-token-help').matches(':popover-open')`, 'closed GitHub token instructions');
+    await waitFor(`!document.querySelector('#github-token-help').matches(':popover-open')`, 'closed GitHub token instructions');
     const before = await evaluate(`document.querySelector('form').getBoundingClientRect().x`);
     await evaluate(`document.querySelector('form').requestSubmit()`);
     await waitFor(`!!document.querySelector('.neo-login-screen [role="alert"]')`, 'validation toast');
