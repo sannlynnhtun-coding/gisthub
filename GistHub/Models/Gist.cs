@@ -9,6 +9,7 @@ public class GistProfile
     public string AccessToken { get; set; } = string.Empty;
     public string GithubUsername { get; set; } = string.Empty;
     public string Bio { get; set; } = string.Empty;
+    public bool IsGistScopeMissing { get; set; }
 }
 
 public class LocalGist

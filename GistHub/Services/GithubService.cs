@@ -43,6 +43,9 @@ public class GithubUser
     public string AvatarUrl { get; set; } = string.Empty;
     [JsonPropertyName("bio")]
     public string? Bio { get; set; }
+
+    [JsonIgnore]
+    public bool IsGistScopeMissing { get; set; }
 }
 
 public class GithubService : IGithubService
@@ -75,7 +78,12 @@ public class GithubService : IGithubService
         return request;
     }
 
-    private async Task<T?> SendGitHubJsonAsync<T>(HttpMethod method, string path, string? token = null, object? payload = null)
+    private async Task<T?> SendGitHubJsonAsync<T>(
+        HttpMethod method,
+        string path,
+        string? token = null,
+        object? payload = null,
+        Action<T, HttpResponseHeaders>? readHeaders = null)
     {
         LastError = null;
 
@@ -94,7 +102,13 @@ public class GithubService : IGithubService
                 return default;
             }
 
-            return await response.Content.ReadFromJsonAsync<T>(JsonOptions);
+            var data = await response.Content.ReadFromJsonAsync<T>(JsonOptions);
+            if (data is not null)
+            {
+                readHeaders?.Invoke(data, response.Headers);
+            }
+
+            return data;
         }
         catch (Exception ex)
         {
@@ -376,8 +390,21 @@ public class GithubService : IGithubService
         return payload;
     }
 
-    public async Task<GithubUser?> GetUserInfoAsync(string token)
-        => await SendGitHubJsonAsync<GithubUser>(HttpMethod.Get, "/user", token);
+    public Task<GithubUser?> GetUserInfoAsync(string token)
+        => SendGitHubJsonAsync<GithubUser>(HttpMethod.Get, "/user", token, readHeaders: (user, headers) =>
+        {
+            #region Check the scopes GitHub reported for a classic token
+
+            if (token.StartsWith("ghp_", StringComparison.Ordinal) &&
+                headers.TryGetValues("X-OAuth-Scopes", out var scopes))
+            {
+                user.IsGistScopeMissing = !scopes
+                    .SelectMany(scope => scope.Split(',', StringSplitOptions.TrimEntries))
+                    .Contains("gist", StringComparer.OrdinalIgnoreCase);
+            }
+
+            #endregion
+        });
 
     public async Task<List<LocalGist>> GetUserPublicGistsAsync(string username, string? token = null)
         => await SendGitHubJsonAsync<List<LocalGist>>(HttpMethod.Get, $"/users/{Uri.EscapeDataString(username.Trim())}/gists", token) ?? new List<LocalGist>();

@@ -4,18 +4,21 @@ export async function checkFirstSignIn({ evaluate, waitFor }) {
   await waitFor("!!document.querySelector('#login-token')", 'login form', 60000);
   await evaluate(`(() => {
     const originalFetch = window.fetch;
-    const json = (data, status = 200) => new Response(JSON.stringify(data), {
-      status, headers: {'Content-Type': 'application/json'}
+    const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), {
+      status, headers: {'Content-Type': 'application/json', ...headers}
     });
-    window.fixture = { failPull: true, failPublish: true, requests: [] };
+    window.fixture = { failPull: true, requests: [] };
     window.fetch = async (input, options) => {
       const url = new URL(input.url ?? input, location.href);
       if (url.hostname !== 'api.github.com') return originalFetch(input, options);
       const method = options?.method ?? input.method ?? 'GET';
       const token = new Headers(options?.headers ?? input.headers).get('Authorization');
       fixture.requests.push({ path: url.pathname, method, token });
-      const login = token === 'Bearer alice-token' ? 'alice' : 'bob';
-      if (url.pathname === '/user') return json({ login });
+      const login = token === 'Bearer github_pat_alice-fixture' ? 'alice' : 'bob';
+      if (url.pathname === '/user') {
+        const scopes = login === 'alice' ? '' : token === 'Bearer ghp_bob-gist-fixture' ? 'repo, gist' : 'repo';
+        return json({ login }, 200, { 'X-OAuth-Scopes': scopes });
+      }
       if (url.pathname === '/gists' && method === 'GET') {
         if (login === 'bob') {
           await new Promise(resolve => setTimeout(resolve, 500));
@@ -24,7 +27,7 @@ export async function checkFirstSignIn({ evaluate, waitFor }) {
         return json([]);
       }
       if (url.pathname === '/gists' && method === 'POST') {
-        if (fixture.failPublish) return json({ message: 'Not Found' }, 404);
+        if (token === 'Bearer ghp_bob-repo-fixture') return json({ message: 'Not Found' }, 404);
         const data = JSON.parse(await new Response(options?.body ?? input.body).text());
         const files = Object.fromEntries(Object.entries(data.files).map(([filename, file]) => [filename, { ...file, filename }]));
         return json({ ...data, id: 'first-gist', owner: { login }, files,
@@ -53,10 +56,14 @@ export async function checkFirstSignIn({ evaluate, waitFor }) {
     await click('[aria-controls="profile-account-list"]');
   };
 
-  await login('Alice', 'alice-token');
+  const warning = '[data-testid="gist-scope-warning"]';
+  await login('Alice', 'github_pat_alice-fixture');
+  assert.equal(await evaluate(`!!document.querySelector('${warning}')`), false, 'fine-grained tokens have separate permissions');
   await openAccounts();
   await clickButton('Add another account');
-  await login('Bob', ' bob-token ');
+  await login('Bob', ' ghp_bob-repo-fixture ');
+  await waitFor(`document.querySelector('${warning}')?.textContent.includes('missing the gist scope')`, 'scope warning after successful sign-in');
+  assert.equal(await evaluate("fixture.requests.some(request => request.method === 'POST')"), false, 'sign-in does not probe by publishing');
   await openAccounts();
   await waitFor(`!!document.querySelector('[aria-label="Switch to alice"]') &&
     document.querySelector('[aria-label="Switch to bob"]')?.getAttribute('aria-current') === 'true'`, 'both accounts on the first open');
@@ -71,19 +78,26 @@ export async function checkFirstSignIn({ evaluate, waitFor }) {
   await waitFor("document.querySelector('main')?.textContent.includes('No gist files yet')", 'successful empty collection');
   assert.equal(await evaluate("document.querySelector('main').textContent.includes('Pulling your gists')"), false);
 
-  await click('[aria-label="New snippet"]');
-  await waitFor("!!document.querySelector('#gist-description')", 'new snippet editor');
-  await input('#gist-description', 'First snippet', 'input');
-  await input('#gist-filename', 'first.txt', 'input');
-  await input('[aria-label="Gist content"]', 'First content', 'input');
+  const writeSnippet = async () => {
+    await click('[aria-label="New snippet"]');
+    await waitFor("!!document.querySelector('#gist-description')", 'new snippet editor');
+    await input('#gist-description', 'First snippet', 'input');
+    await input('#gist-filename', 'first.txt', 'input');
+    await input('[aria-label="Gist content"]', 'First content', 'input');
+  };
+  await writeSnippet();
   await clickButton('Publish to GitHub');
   await waitFor("document.querySelector('main [role=alert]')?.textContent.includes('Gists read and write')", 'publish permission guidance');
-  await evaluate('fixture.failPublish = false');
+
+  await click(`${warning} a[href="login"]`);
+  await login('Bob', 'ghp_bob-gist-fixture');
+  await waitFor(`!document.querySelector('${warning}')`, 'scope warning cleared by reconnecting');
+  await writeSnippet();
   await clickButton('Publish to GitHub');
   await waitFor("location.pathname === '/my-gists' && document.querySelector('main')?.textContent.includes('First snippet')", 'published gist in the new account');
   assert.deepEqual(await evaluate("fixture.requests.filter(request => request.method === 'POST')"), [
-    { path: '/gists', method: 'POST', token: 'Bearer bob-token' },
-    { path: '/gists', method: 'POST', token: 'Bearer bob-token' }
+    { path: '/gists', method: 'POST', token: 'Bearer ghp_bob-repo-fixture' },
+    { path: '/gists', method: 'POST', token: 'Bearer ghp_bob-gist-fixture' }
   ]);
-  console.log('PASS: first-time account switching, collection loading and retry, and first-gist publishing.');
+  console.log('PASS: first-time account switching, gist scope warning and reconnect, collection sync, and first-gist publishing.');
 }

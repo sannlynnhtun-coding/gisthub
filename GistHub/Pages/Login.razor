@@ -168,6 +168,7 @@
             profileToSave.AccessToken = token;
             profileToSave.GithubUsername = userInfo.Login;
             profileToSave.Bio = userInfo.Bio ?? "No bio available.";
+            profileToSave.IsGistScopeMissing = userInfo.IsGistScopeMissing;
 
             await Storage.SaveProfileAsync(profileToSave);
             AppState.SetProfile(profileToSave);

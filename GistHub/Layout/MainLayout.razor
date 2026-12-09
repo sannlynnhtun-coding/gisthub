@@ -80,6 +80,14 @@
         }
         <NavMenu @ref="WorkspaceNavigation" OnOpenWorkbenchTool="OpenWorkbenchTool" OnQuickToolsChanged="SetQuickTools" OnToggleSidebar="ToggleSidebar" OnNavigationEscape="CloseMobileNavigation" IsAdminPortal="IsAdminPortal" IsSidebarCollapsed="@(IsAdminPortal && IsSidebarCollapsed)" />
         @if (WorkspaceLayoutError is not null) { <p role="status" class="workspace-layout-error">@WorkspaceLayoutError</p> }
+        @if (AppState.CurrentProfile is { IsGistScopeMissing: true } profile)
+        {
+            <p role="status" data-testid="gist-scope-warning" class="bg-[#FBF3DB] text-[#956400] border-b border-border px-4 py-2 text-sm">
+                Signed in as <strong>@@@profile.GithubUsername</strong>. This token can’t publish snippets because it’s missing the <code>gist</code> scope.
+                <a href="https://github.com/settings/tokens" target="_blank" rel="noopener noreferrer" class="font-semibold underline">Update your GitHub token</a>,
+                then <NavLink href="login" class="font-semibold underline">reconnect the account</NavLink>.
+            </p>
+        }
 
         <div @onfocusin="DismissMobileNavigation" class="neo-canvas flex-1 overflow-y-auto p-6 md:p-10 custom-scrollbar @(IsToolWorkspaceVisible ? "neo-canvas--tool" : "")">
             <div class="neo-decor neo-decor--pink" aria-hidden="true"></div>
@@ -207,6 +215,7 @@
 
     protected override async Task OnInitializedAsync()
     {
+        AppState.OnChange += OnProfileChanged;
         Drafts.ErrorChanged += OnDraftErrorChanged;
         Navigation.LocationChanged += OnLocationChanged;
         if (RoutedTool is { } tool) PageToolHistory.Add((tool, null));
@@ -214,6 +223,8 @@
     }
 
     private void OnDraftErrorChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private void OnProfileChanged() => _ = InvokeAsync(StateHasChanged);
 
     private async Task LoadProfileAsync()
     {
@@ -397,6 +408,7 @@
 
     public async ValueTask DisposeAsync()
     {
+        AppState.OnChange -= OnProfileChanged;
         Drafts.ErrorChanged -= OnDraftErrorChanged;
         Navigation.LocationChanged -= OnLocationChanged;
 
