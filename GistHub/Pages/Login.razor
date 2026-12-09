@@ -51,8 +51,13 @@
 
                 <div class="space-y-2">
                     <div class="flex items-center justify-between ml-1">
-                        <label for="login-token" class="text-sm font-semibold">Personal Access Token</label>
-                        <a href="https://github.com/settings/tokens" target="_blank" class="text-[10px] uppercase font-bold text-muted-foreground hover:text-primary hover:underline">Get Token</a>
+                        <div class="flex items-center gap-2">
+                            <label for="login-token" class="text-sm font-semibold">Personal Access Token</label>
+                            <button type="button" popovertarget="login-token-help" aria-haspopup="dialog" aria-label="How to generate a GitHub token" title="How to generate a GitHub token" class="inline-flex h-7 w-7 items-center justify-center rounded-full border border-border text-sm font-bold text-foreground hover:bg-accent">
+                                <span aria-hidden="true">i</span>
+                            </button>
+                        </div>
+                        <a href="https://github.com/settings/tokens" target="_blank" rel="noopener noreferrer" class="text-[10px] uppercase font-bold text-muted-foreground hover:text-primary hover:underline">Get Token</a>
                     </div>
                     <div class="relative group login-input">
                         <div class="absolute inset-y-0 left-4 flex items-center pointer-events-none text-muted-foreground group-focus-within:text-primary transition-colors">
@@ -81,6 +86,22 @@
                     <p role="status" class="text-sm text-muted-foreground">Connecting... Deep sync is downloading your gists and their full content.</p>
                 }
             </form>
+
+            <div id="login-token-help" popover="auto" role="dialog" aria-labelledby="login-token-help-title" class="!m-auto w-[calc(100%_-_2rem)] max-w-md max-h-[calc(100dvh_-_2rem)] overflow-y-auto rounded-xl border border-border bg-card p-5 text-foreground shadow-xl">
+                <div class="flex items-center justify-between gap-3">
+                    <h2 id="login-token-help-title" class="text-lg font-bold">Generate a GitHub token</h2>
+                    <button type="button" popovertarget="login-token-help" popovertargetaction="hide" aria-label="Close token instructions" class="btn btn-outline btn-icon">
+                        <span aria-hidden="true">×</span>
+                    </button>
+                </div>
+                <ol class="mt-3 list-decimal space-y-2 pl-5 text-sm">
+                    <li>In GitHub, go to <strong>Settings → Developer settings → Personal access tokens → Tokens (classic)</strong>.</li>
+                    <li>Choose <strong>Generate new token (classic)</strong>, enter a name such as GistHub, and pick an expiration.</li>
+                    <li>Select the <strong>gist</strong> scope so you can publish snippets, then click <strong>Generate token</strong>.</li>
+                    <li>Copy the token GitHub displays and paste it into <strong>Personal Access Token</strong> here. Select <strong>Verify and Connect</strong>.</li>
+                </ol>
+                <a href="https://github.com/settings/tokens/new" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-md mt-4">Generate a classic token on GitHub</a>
+            </div>
 
             @if (SavedProfiles.Any())
             {
