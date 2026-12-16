@@ -413,7 +413,7 @@ export async function deleteItem(storeName, id) {
 }
 
 // The backup parser validates input before this transaction merges local metadata.
-export async function restoreLocalMetadata(items, groups) {
+export async function restoreLocalMetadata(items, groups, replaceBookmarks = false) {
     const db = await openDb();
     return new Promise((resolve, reject) => {
         const transaction = db.transaction(['gists', 'groups'], 'readwrite');
@@ -422,6 +422,13 @@ export async function restoreLocalMetadata(items, groups) {
         const gistsRequest = gistStore.getAll();
         gistsRequest.onsuccess = () => {
             const gists = gistsRequest.result, byKey = new Map(gists.map(gist => [gist.storageKey, gist]));
+            if (replaceBookmarks) {
+                const owners = new Set(items.map(item => item.username));
+                for (const gist of gists) {
+                    if (!owners.has(gist.cacheOwnerUsername) || !gist.isBookmarked) continue;
+                    gist.isBookmarked = false; gist.bookmarkOrder = 0; gistStore.put(gist); changed = true;
+                }
+            }
             const ranks = new Map();
             for (const gist of gists.filter(gist => gist.isBookmarked).sort((a, b) =>
                 (a.bookmarkOrder > 0 ? a.bookmarkOrder : Infinity) - (b.bookmarkOrder > 0 ? b.bookmarkOrder : Infinity) ||

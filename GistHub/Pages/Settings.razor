@@ -11,7 +11,7 @@
     <div>
         <div class="neo-kicker mb-2">Local workspace</div>
         <div class="tool-heading-inline"><h2 id="settings-title" class="text-3xl font-black tracking-tight">Local settings</h2> @if (!IsToolWorkspace) { <ToolHelp Name="Local settings" /> }</div>
-        <p class="text-muted-foreground mt-2">Keep your appearance favorites, preferences, bookmarks, and playlists in one JSON backup.</p>
+        <p class="text-muted-foreground mt-2">Keep your appearance favorites, preferences, bookmarks, and playlists in one downloadable backup.</p>
     </div>
     <Personalization />
     <div class="bg-card border border-border rounded-md p-6 space-y-4">
@@ -27,19 +27,25 @@
         @if (SoundError is not null) { <p role="alert" class="text-destructive">@SoundError</p> }
     </div>
     <div class="bg-card border border-border rounded-md p-6 space-y-4">
-        <h3 class="text-xl font-bold">Save or restore your setup</h3>
-        <p>Includes the selected theme, style and font, favorite themes/styles/presets/fonts, button and notification sound settings, sidebar and privacy preferences, tool categories, saved Markdown Cards draft, bookmarks, playlist assignments, and local tags across your cached accounts.</p>
-        <p class="text-sm text-muted-foreground">GitHub tokens, profiles, and gist contents are excluded. Sync the relevant accounts before restoring bookmarks. Missing gists are skipped; you can sync them and import the same file again.</p>
+        <h3 id="backup" class="text-xl font-bold">Backup &amp; restore</h3>
+        <p>Includes the selected theme, style, UI and code fonts, background image and effects, favorite themes/styles/presets/fonts, button and notification sound settings, sidebar and privacy preferences, tool categories, saved tool drafts, bookmarks, playlist assignments, and local tags across your cached accounts.</p>
+        <p class="text-sm text-muted-foreground">GitHub tokens, profiles, and cached gist contents are excluded. Saved tool inputs are included. Sync the relevant accounts before restoring bookmarks. Missing gists are skipped; you can sync them and import the same file again.</p>
         <fieldset disabled="@(Busy || Module is null)" class="space-y-4">
-            <button id="local-settings-download" type="button" class="btn btn-primary btn-md" @onclick="DownloadAsync">Download local settings JSON</button>
-            <div><label for="local-settings-file" class="block font-bold mb-2">Open backup JSON (up to 5 MB)</label><InputFile id="local-settings-file" accept=".json,application/json" OnChange="ReadBackupAsync" /></div>
+            <button id="local-settings-download" type="button" class="btn btn-primary btn-md" @onclick="() => DownloadAsync()">Download full backup</button>
+            <div class="personalization-actions"><button type="button" class="btn btn-secondary" @onclick='() => DownloadAsync("bookmarks")'>Download bookmarks only</button><button type="button" class="btn btn-secondary" @onclick='() => DownloadAsync("settings")'>Download settings only</button></div>
+            <div><label for="local-settings-file" class="block font-bold mb-2">Open backup ZIP or JSON (up to 20 MB)</label><InputFile id="local-settings-file" accept=".json,.zip,application/json,application/zip" OnChange="ReadBackupAsync" /></div>
             @if (Preview is not null)
             {
                 <div class="space-y-3" id="local-settings-preview">
                     <p>@Preview.Preferences preferences, @Preview.Favorites appearance favorites, @Preview.Bookmarks bookmarks, and @Preview.Groups playlists.</p>
-                    <p>Restore merges favorites, bookmarks, playlists, and tags, and replaces matching preferences and the saved draft. The app reloads after restore.</p>
+                    <label class="block">Restore<select class="block" @bind="RestoreScope"><option value="all">Bookmarks and settings</option><option value="bookmarks">Bookmarks only</option><option value="settings">Settings only</option></select></label>
+                    @if(RestoreScope != "settings") {
+                        <label class="block"><input type="checkbox" @bind="ReplaceBookmarks" /> Replace bookmarks for accounts present in this backup</label>
+                        @if(ReplaceBookmarks) { <label class="block"><input type="checkbox" @bind="ConfirmReplace" /> I understand this removes current bookmarks for those accounts before restoring.</label> }
+                    }
+                    <p>By default, restore merges favorites, bookmarks, playlists, and tags, and replaces matching preferences and the saved draft. The app reloads after restore.</p>
                     @if (Preview.Missing > 0) { <p role="status">@Preview.Missing gist settings will be skipped because those gists are not cached locally. Sync those accounts first to restore everything.</p> }
-                    <button id="local-settings-restore" type="button" class="btn btn-secondary btn-md" @onclick="RestoreAsync">Restore and reload</button>
+                    <button id="local-settings-restore" type="button" class="btn btn-secondary btn-md" disabled="@(ReplaceBookmarks && RestoreScope != "settings" && !ConfirmReplace)" @onclick="RestoreAsync">Restore and reload</button>
                 </div>
             }
         </fieldset>
@@ -57,7 +63,8 @@
 
     [CascadingParameter(Name = "IsToolWorkspace")] public bool IsToolWorkspace { get; set; }
     private IJSObjectReference? Module;
-    private bool Busy;
+    private bool Busy, ReplaceBookmarks, ConfirmReplace;
+    private string RestoreScope = "all";
     private bool SoundReady, NotificationsMuted;
     private int NotificationVolume = 50;
     private string? SoundError;
@@ -90,13 +97,13 @@
         catch (JSException) { SoundError = "Could not save notification sounds. Allow browser storage and try again."; }
     }
 
-    private async Task DownloadAsync()
+    private async Task DownloadAsync(string scope = "all")
     {
         if (Busy || Module is null) return;
         Busy = true; Error = null;
         try
         {
-            await Module.InvokeVoidAsync("downloadBackup");
+            await Module.InvokeVoidAsync("downloadBackup", scope);
             Status = "Local settings backup downloaded.";
         }
         catch (JSException ex) { Error = ex.Message.Split('\n')[0]; }
@@ -106,17 +113,25 @@
     private async Task ReadBackupAsync(InputFileChangeEventArgs args)
     {
         if (Busy || Module is null) return;
-        Busy = true; Error = null; Json = null; Preview = null;
+        Busy = true; Error = null; Json = null; Preview = null; ConfirmReplace = false;
         try
         {
-            if (args.File.Size > 5 * 1024 * 1024) { Error = "Local settings backups must be 5 MB or smaller."; return; }
-            using var reader = new StreamReader(args.File.OpenReadStream(5 * 1024 * 1024));
-            var json = await reader.ReadToEndAsync();
+            if (args.File.Size > 20 * 1024 * 1024) { Error = "Local settings backups must be 20 MB or smaller."; return; }
+            using var memory = new MemoryStream();
+            await args.File.OpenReadStream(20 * 1024 * 1024).CopyToAsync(memory);
+            memory.Position = 0;
+            string json;
+            if (args.File.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) {
+                using var archive = new System.IO.Compression.ZipArchive(memory, System.IO.Compression.ZipArchiveMode.Read);
+                var entry = archive.GetEntry("backup.json") ?? throw new IOException("The ZIP does not contain backup.json.");
+                if (entry.Length > 20 * 1024 * 1024) throw new IOException("The backup is too large.");
+                using var reader = new StreamReader(entry.Open()); json = await reader.ReadToEndAsync();
+            } else { using var reader = new StreamReader(memory); json = await reader.ReadToEndAsync(); }
             Preview = await Module.InvokeAsync<BackupPreview>("inspectBackup", json);
             Json = json;
             Status = "Backup validated. Review the details before restoring.";
         }
-        catch (Exception ex) when (ex is JSException or IOException) { Error = ex.Message.Split('\n')[0]; }
+        catch (Exception ex) when (ex is JSException or IOException or InvalidDataException) { Error = ex.Message.Split('\n')[0]; }
         finally { Busy = false; }
     }
 
@@ -126,7 +141,7 @@
         Busy = true; Error = null;
         try
         {
-            await Module.InvokeVoidAsync("restoreBackup", Json);
+            await Module.InvokeVoidAsync("restoreBackup", Json, RestoreScope, ReplaceBookmarks);
             Json = null; Preview = null;
             Drafts.Save(GetType(), CaptureDraft());
             Navigation.NavigateTo("settings", forceLoad: true);
