@@ -54,8 +54,11 @@
         if (persist) {
             try {
                 window.gistHubBackup.setPreference('theme', theme);
+                let recent = []; try { const value = JSON.parse(localStorage.getItem('gisthub:recent-themes') || '[]'); if (Array.isArray(value)) recent = value; } catch { }
+                window.gistHubBackup.setPreference('gisthub:recent-themes', JSON.stringify([theme, ...recent.filter(id => id !== theme)].slice(0, 8)));
                 window.gistHubBackup.setPreference('gisthub:theme-choice', theme);
             } catch { /* Storage can be disabled. */ }
+            window.notifyGistHubAppearance?.();
         }
     };
     let stored;
@@ -67,8 +70,10 @@
     // The earlier catalog saved its first entry automatically, without a user selection.
     const legacyAutoDefault = stored === 'vscode-kobber-spooky-halloween-theme-halloween' && explicitChoice !== stored;
     const initial = stored && Object.hasOwn(themes, stored) && !legacyAutoDefault ? stored : defaultTheme;
-    window.applyGistHubTheme(initial, false);
-    try { localStorage.setItem('theme', initial); } catch { /* Storage can be disabled. */ }
+    let startup = initial;
+    try { if (localStorage.getItem('gisthub:random-theme') === 'true') { const choices = catalog.filter(theme => theme.id !== initial); startup = choices[Math.floor(Math.random()*choices.length)]?.id || initial; } } catch { }
+    window.applyGistHubTheme(startup, false);
+    try { localStorage.setItem('theme', startup); } catch { /* Storage can be disabled. */ }
 })();
 
 
@@ -78,6 +83,12 @@ window.initializeGistHubThemePicker = async (root) => {
     const trigger = root.querySelector('.neo-theme-trigger');
     const search = panel.querySelector('input');
     const list = panel.querySelector('[role="listbox"]');
+    const random = panel.querySelector('[data-surprise-theme]');
+    random?.addEventListener('click', () => {
+        const choices = window.getGistHubThemes().filter(theme => theme.id !== root.dataset.savedTheme);
+        const theme = choices[Math.floor(Math.random() * choices.length)];
+        if (theme) allOptions.find(option => option.dataset.appearanceKind === 'themes' && option.dataset.themeOption === theme.id)?.click();
+    });
     const tabs = [...panel.querySelectorAll('[data-appearance-tab]')];
     const allOptions = [...list.querySelectorAll('[data-appearance-kind]')];
     const favoriteButton = panel.querySelector('[data-appearance-favorite]');
@@ -92,6 +103,12 @@ window.initializeGistHubThemePicker = async (root) => {
          (!option.dataset.fontOption || option.dataset.fontOption === root.dataset.savedFont)));
     let category = 'themes';
     const options = () => allOptions.filter(option => !option.hidden);
+    const syncLabel = () => {
+        const name = window.getGistHubThemes().find(theme => theme.id === root.dataset.savedTheme)?.name || 'Themes';
+        trigger.querySelector('.neo-theme-trigger__name').textContent = name;
+        trigger.setAttribute('aria-label', `${name} page theme`);
+        allOptions.forEach(option => option.setAttribute('aria-selected', String(option === selectedOption())));
+    };
     const restore = () => {
         window.applyGistHubFont(root.dataset.savedFont, false);
         window.applyGistHubStyle(root.dataset.savedStyle, false);
@@ -105,6 +122,7 @@ window.initializeGistHubThemePicker = async (root) => {
             option.dataset.favorite = String(favorite);
             option.hidden = option.dataset.appearanceKind !== category || !option.dataset.searchText.toLocaleLowerCase().includes(query) || (favoritesOnly.checked && !favorite);
         });
+        syncLabel();
         const selected = selectedOption();
         const isFavorite = !!selected && favorites[category].includes(optionId(selected));
         favoriteButton.disabled = !selected;
@@ -165,6 +183,9 @@ window.initializeGistHubThemePicker = async (root) => {
         trigger.setAttribute('aria-expanded', String(event.newState === 'open'));
         if (event.newState === 'closed') restore();
         else {
+            root.dataset.savedTheme = window.getGistHubTheme();
+            root.dataset.savedFont = window.getGistHubFont();
+            root.dataset.savedStyle = window.getGistHubStyle();
             search.value = '';
             filter();
             search.focus({ preventScroll: true });
@@ -224,6 +245,7 @@ window.commitGistHubThemePicker = (root, theme) => {
     window.applyGistHubTheme(theme);
     root.querySelector('[popover]').hidePopover();
     root.querySelector('.neo-theme-trigger').focus();
+    window.notifyGistHubAppearance?.();
 };
 window.commitGistHubAppearancePicker = (root, style, theme) => {
     root.dataset.savedStyle = style;
@@ -231,6 +253,7 @@ window.commitGistHubAppearancePicker = (root, style, theme) => {
     window.commitGistHubThemePicker(root, theme);
 };
 window.closeGistHubThemePicker = (root) => {
+    if (!root.querySelector('[popover]').matches(':popover-open')) return;
     window.applyGistHubFont(root.dataset.savedFont, false);
     window.applyGistHubStyle(root.dataset.savedStyle, false);
     window.applyGistHubTheme(root.dataset.savedTheme, false);

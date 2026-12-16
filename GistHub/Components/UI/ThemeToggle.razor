@@ -38,6 +38,7 @@
             <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
             <input type="search" aria-label="Search themes" placeholder="Search themes…" autocomplete="off" aria-controls="@ListId" aria-describedby="@HintId" />
         </div>
+        <div class="appearance-quick-actions"><button type="button" class="btn btn-sm" data-surprise-theme>Surprise me</button><a href="settings#personalization">Fonts &amp; background</a><a href="settings#backup">Download backup</a></div>
         <div class="neo-appearance-summary"><span class="neo-appearance-count" role="status" aria-live="polite"></span><span>Preview live</span></div>
         <div class="neo-appearance-favorites">
             <button type="button" class="neo-theme-restore" data-appearance-favorite aria-pressed="false">Favorite current theme</button>
@@ -86,7 +87,7 @@
                         <button @key="font.Id" type="button" role="option" tabindex="-1" aria-selected="@(Font == font.Id ? "true" : "false")" class="neo-theme-option"
                                 data-font-option="@font.Id" data-appearance-kind="fonts" data-search-text="@(font.Name + " " + font.Group)" @onclick="() => SelectFont(font.Id)">
                             <span class="neo-style-option__icon" aria-hidden="true">Aa</span>
-                            <span class="neo-theme-option__name">@font.Name<span class="neo-theme-option__source">@font.Group · @(font.Group == "Developer" ? "Website text and code" : "Website text; code keeps monospace")</span></span>
+                            <span class="neo-theme-option__name">@font.Name<span class="neo-theme-option__source">@font.Group · @(font.Group == "Developer" ? "UI text" : "UI text")</span></span>
                             <span class="neo-theme-option__check" aria-hidden="true">✓</span>
                         </button>
                     }
@@ -173,6 +174,7 @@
 
     private async Task SelectStyle(string style)
     {
+        Theme = await JS.InvokeAsync<string>("getGistHubTheme");
         Style = style;
         await JS.InvokeVoidAsync("commitGistHubAppearancePicker", Picker, style, Theme);
     }
@@ -219,6 +221,7 @@
 
     private async Task RestoreDefault()
     {
+        await JS.InvokeVoidAsync("applyGistHubCodeFont", "jetbrains-mono");
         await SelectFont("plus-jakarta-sans");
         Theme = await JS.InvokeAsync<string>("getGistHubDefaultTheme");
         await SelectStyle("gitpulse");

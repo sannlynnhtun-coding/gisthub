@@ -1,0 +1,25 @@
+/* Personalization uses the active palette and existing controls. */
+.appearance-quick-actions { display:flex; flex-wrap:wrap; align-items:center; gap:12px; padding:12px; }
+.appearance-quick-actions a { font-size:12px; text-decoration:underline; text-underline-offset:3px; }
+.personalization-grid { display:grid; grid-template-columns:minmax(0, 1.15fr) minmax(240px, .85fr); gap:24px; align-items:start; }
+.personalization-controls { display:grid; gap:22px; }
+.personalization-controls label { display:grid; gap:8px; font-weight:600; }
+.personalization-controls select, .personalization-controls input[type=search] { width:100%; border:1px solid hsl(var(--border)); border-radius:10px; padding-inline:12px; padding-block:10px; background:hsl(var(--card)); color:hsl(var(--foreground)); }
+.personalization-controls label:has(input[type=checkbox]) { display:flex; align-items:center; }
+.personalization-preview { position:sticky; top:24px; border:1px solid hsl(var(--border)); border-radius:16px; overflow:hidden; background:hsl(var(--card)); }
+.personalization-preview > div { padding:24px; }
+.personalization-preview pre { font-family:var(--font-code); padding:20px; white-space:pre-wrap; background:hsl(var(--secondary)); margin:0; }
+.personalization-actions { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+.personalization-label { font-size:12px; color:hsl(var(--muted-foreground)); margin-bottom:12px; }
+:root[data-wallpaper=true] body::before { content:""; position:fixed; inset:-40px; z-index:-1; pointer-events:none; background-image:var(--workspace-image); background-size:cover; background-position:center; filter:blur(var(--workspace-blur)); }
+:root[data-wallpaper=true] body { isolation:isolate; }
+:root[data-wallpaper=true] body::after { content:""; position:fixed; inset:0; z-index:-1; pointer-events:none; background:rgb(0 0 0 / var(--workspace-dim)); }
+:root[data-wallpaper=true] :is(body,.neo-canvas,.neo-main) { background:transparent!important; }
+:root[data-wallpaper=true][data-glass=true] :is(.neo-gist-card,.neo-profile-card,.bg-card.border,.personalization-preview) { background:hsl(var(--card) / .82)!important; backdrop-filter:blur(16px); }
+@media(max-width:700px) { .personalization-grid { grid-template-columns:1fr; } .personalization-preview { position:static; grid-row:1; } }
+
+.workspace-appearance .neo-theme-trigger { max-width:160px; }
+:root[data-wallpaper=true][data-glass=true] .tool-workspace-session { background:hsl(var(--card) / .78)!important; backdrop-filter:blur(16px); }
+@media(max-width:1100px) { .workspace-appearance .neo-theme-trigger { width:36px; min-width:36px; padding-inline:8px; justify-content:center; } .workspace-appearance .neo-theme-trigger__name, .workspace-appearance .neo-theme-trigger > svg { display:none; } }
+
+.personalization-theme-results { display:grid; gap:8px; max-height:240px; overflow:auto; }
