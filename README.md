@@ -4,7 +4,9 @@ GistHub is a Blazor WebAssembly progressive web app for discovering, creating, a
 
 ## Overview
 
-Use the **Excel** and **Admin portal** toggle buttons in the header to switch workspace layouts. On narrow screens, the buttons are under **More**. The choice is saved locally and included in Local settings backups; the original Excel ribbon is the default. Admin portal groups navigation into Workspace, Workbench, and Preferences, and presents My Collection, Discovery, and SLH Collection as snippet lists. Parent categories keep related child commands directly underneath: click a parent to open or close its dropdown. On narrow screens, use **Toggle workspace navigation** to open the sidebar panel. Appearance presets apply independently to either layout. Quick Access and existing tool workflows remain available.
+Use **Modern**, **Excel** or **Admin portal** in the header to switch workspace layouts. On narrow screens, look under **More**. Modern is the default for new browsers. A saved layout takes precedence and is included in Local settings backups.
+
+Modern provides direct links to prompt filters, the library, discovery, tools and preferences. Select **Tags** to filter cached gists by their existing tags. Expand a tool category to access its commands or pin them to Quick Access. On phones, use **Menu** in the bottom bar to open the drawer. Excel keeps the original ribbon, and Admin portal groups navigation into Workspace, Workbench and Preferences. Appearance presets work independently of the layout.
 
 The Flutter Web and Android client is included in [GistHub.Flutter](GistHub.Flutter/README.md).
 It shares this repository and has its own [build/release workflow](.github/workflows/flutter.yml).
@@ -20,7 +22,9 @@ Additional features include a curated SLH collection, Markdown and Mermaid rende
 
 ## Application workflow
 
-1. **Start** - `/` shows the first three bookmarked gists in their saved order, followed by Quick Tools. Open My Collection to see all bookmarks.
+1. **Start** - `/` combines Daily prompts with your bookmarked gists in saved order and keeps Quick Tools below. Press `/` to search, use the arrow keys to select a result and press Enter to copy. Create a local prompt with Alt+N, use `{{topic}}` for fillable fields, or select Multi-copy to combine prompts in order. Grid, Compact list and List + preview share the same filters.
+
+   Daily prompts, pins, favorites, copy counts, recency and view mode use browser localStorage, separated by GitHub username with a separate guest library. These local records are not encrypted, synced to GitHub or included in settings backups. Clearing site data removes them. Bookmarked gist text stays in the existing cache. Copy uses the first file by default. If a search matches another file instead, the preview and Copy use that file. The Gist link opens the full record.
 2. **Connect GitHub** - `/login` validates a Personal Access Token against GitHub's `/user` endpoint, then saves the named profile in browser IndexedDB.
 3. **Build the local cache** - a new profile initially fetches full content for up to 30 gists. Later syncs from **My Gists** refresh the account's cached gists, re-parse tags from descriptions, and preserve local bookmarks, bookmark order, and collection assignments.
 4. **Manage gists** - create, edit, delete, clone, or import JSON. These operations call the GitHub API and then update the local cache.
