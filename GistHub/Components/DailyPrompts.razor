@@ -1,0 +1,236 @@
+<section class="daily" @ref="root" aria-labelledby="home-prompts-title">
+    <header class="line">
+        <h1 id="home-prompts-title">Daily prompts</h1>
+        <button type="button" class="light" @onclick='() => Show("usage")'>Usage</button>
+        <button type="button" class="solid" data-new-prompt @onclick="() => Edit()">＋ New prompt</button>
+    </header>
+    @if (storageError is not null)
+    {
+        <p role="alert">@storageError</p>
+    }
+    <div class="search">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7" /><path d="m15 15 6 6" /></svg>
+        <input type="search" @ref="searchInput" aria-keyshortcuts="/" enterkeyhint="go" aria-label="Search bookmarked prompts" placeholder="Search prompts or tags…"
+               autocomplete="off" @bind="query" @bind:event="oninput" @bind:after="() => Refresh(true)" @onkeydown="SearchKey" />
+        @if (query.Length > 0)
+        {
+            <button type="button" class="symbol clear-search" aria-label="Clear search" @onclick="ClearSearch">×</button>
+        }
+        <small><kbd>/</kbd> Search　 <kbd>↑ ↓</kbd> Navigate　 <kbd>Enter</kbd> Copy</small>
+    </div>
+    <div class="line options">
+        <div class="tabs" role="group" aria-label="Filter prompts">
+            @foreach (var name in Filters)
+            {
+                <button type="button" aria-pressed="@(name == filter ? "true" : "false")" @onclick="() => NavigateFilter(name)">@name</button>
+            }
+        </div>
+        <div class="modes" role="group" aria-label="View mode">
+            @foreach (var mode in Views)
+            {
+                <button type="button" aria-pressed="@(mode == library.View ? "true" : "false")" @onclick="() => ChangeView(mode)">@mode</button>
+            }
+        </div>
+    </div>
+    <div class="line controls">
+        <select aria-label="Category" @bind="category" @bind:after="() => Refresh(true)">
+            <option value="">All categories</option>
+            @foreach (var name in categories)
+            {
+                <option value="@name">@name</option>
+            }
+        </select>
+        <small aria-live="polite">@matches.Count @(matches.Count == 1 ? "prompt" : "prompts")</small>
+        <button type="button" class="light" @onclick="ToggleSelection">@(selecting ? "Cancel" : "Multi-copy")</button>
+    </div>
+    @if (selecting)
+    {
+        <div class="line tray">
+            <span>@(chosen.Count == 0 ? "Select in copy order" : string.Join(" → ", chosen.Select(p => p.Title)))</span>
+            <button type="button" class="solid" disabled="@(chosen.Count == 0)" @onclick="() => PrepareCopy(chosen.ToArray())">Copy together (@chosen.Count)</button>
+        </div>
+    }
+    @if (error is not null && panel is null)
+    {
+        <p role="alert">@error</p>
+    }
+    @if (matches.Count == 0)
+    {
+        <div class="empty">
+            @if (bookmarks.Count + library.Prompts.Count == 0)
+            {
+                <h2>Save your first prompt</h2>
+                <p>Create a prompt here or bookmark a gist in My Collection.</p>
+                <button type="button" class="solid" @onclick="() => Edit()">＋ New prompt</button>
+            }
+            else
+            {
+                <p role="status">No prompts match these filters.</p>
+                <button type="button" class="light" @onclick="() => NavigateFilter(Filters[0])">Show all prompts</button>
+            }
+        </div>
+    }
+    else
+    {
+        var grid = library.View == Views[0];
+        var split = library.View == Views[2];
+        var featured = grid && string.IsNullOrWhiteSpace(query) && category.Length == 0 && filter == Filters[0];
+        var pins = matches.TakeWhile(p => library.Pins.Contains(p.Id)).Count();
+        var first = featured ? (pins > 0 ? pins : Math.Min(matches.Count, 3)) : matches.Count;
+        <div class="@(grid ? "cards" : split ? "dual" : "compact")">
+            @foreach (var start in matches.Count > first ? new[] { 0, first } : new[] { 0 })
+            {
+                @if (featured && pins > 0)
+                {
+                    <h2 class="section-label">@(start == 0 ? "Pinned" : "More prompts") <small>@(start == 0 ? pins : matches.Count - pins)</small></h2>
+                }
+                <div class="@(start == 0 ? "home-prompt-grid" : "other-prompts")">
+                    @foreach (var p in matches.Skip(start).Take(start == 0 ? first : matches.Count))
+                    {
+                        var pinned = library.Pins.Contains(p.Id);
+                        var starred = library.Favorites.Contains(p.Id);
+                        var art = featured && pins > 0 && start == 0;
+                        <article @key="p.Id" data-prompt aria-current="@(p.Id == selected ? "true" : null)" class="@(p.Id == selected ? "current" : "") @(art ? "cover" : "")">
+                            <div class="line name">
+                                @if (selecting)
+                                {
+                                    <input type="checkbox" aria-label="@($"Select {p.Title}")" checked="@chosen.Contains(p)" disabled="@string.IsNullOrEmpty(p.Body)" @onchange="() => Pick(p)" />
+                                }
+                                <h3>
+                                    <button type="button" title="@p.Title" @onclick='async () => { selected = p.Id; if (!split) await Show("preview"); }'>@p.Title</button>
+                                </h3>
+                                <button type="button" class="symbol" aria-label="@(pinned ? "Unpin" : "Pin")" title="@(pinned ? "Unpin" : "Pin")"
+                                        aria-pressed="@(pinned ? "true" : "false")" @onclick="() => Toggle(library.Pins, p.Id)">
+                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3l6 6-4 1-5 6-1 4-7-7 4-1 6-5zM3 21l5-5" /></svg>
+                                </button>
+                            </div>
+                            <p class="excerpt">@Excerpt(p)</p>
+                            <div class="line footer">
+                                <button type="button" class="symbol star" aria-label="@(starred ? "Remove favorite" : "Add favorite")"
+                                        aria-pressed="@(starred ? "true" : "false")" @onclick="() => Toggle(library.Favorites, p.Id)">@(starred ? "★" : "☆")</button>
+                                <small>@p.Category</small>
+                                @if (IsGist(p))
+                                {
+                                    <a href="@GistUrl(p)">Gist ↗</a>
+                                }
+                                else
+                                {
+                                    <button type="button" @onclick="() => Edit(p)">Edit</button>
+                                }
+                                @CopyButton(p)
+                            </div>
+                        </article>
+                    }
+                </div>
+            }
+            @if (split && Current is { } preview)
+            {
+                <div class="reader">@Preview(preview)</div>
+            }
+        </div>
+    }
+    <dialog @ref="dialog" aria-label="Daily prompts" @oncancel="Close">
+        <div class="line">
+            <h2>@(panel switch { "edit" => editing is null ? "New prompt" : "Edit prompt", "fill" => "Fill & copy", "delete" => "Delete prompt?", "usage" => "Prompt usage", _ => "Preview" })</h2>
+            <button type="button" class="symbol" aria-label="Close" @onclick="Close">×</button>
+        </div>
+        @if (panel == "edit")
+        {
+            <label>Title<input @bind="title" maxlength="140" placeholder="What do you use this for?" /></label>
+            <label>Category<input @bind="group" list="daily-categories" placeholder="General" /></label>
+            <datalist id="daily-categories">
+                @foreach (var name in categories.Concat(new[] { "Coding", "Database", "Writing", "UI/UX", "Git", "Planning" }).Distinct())
+                {
+                    <option value="@name"></option>
+                }
+            </datalist>
+            <label>Tags<input @bind="tags" placeholder="#daily #review" /></label>
+            <label>Prompt<textarea rows="7" @bind="body" placeholder="Write instructions here…"></textarea></label>
+            <small>Use {{language}} or {{topic}} for fields to fill before copying.</small>
+            <div class="line">
+                <label><input type="checkbox" @bind="pin" /> Pin to top</label>
+                <label><input type="checkbox" @bind="favorite" /> Favorite</label>
+            </div>
+            <p>Saved in this browser for @(Username ?? "guests") only. Clearing site data removes local prompts.</p>
+            <div class="line">
+                @if (editing is not null)
+                {
+                    <button type="button" @onclick='() => panel = "delete"'>Delete</button>
+                }
+                <button type="button" class="solid" @onclick="() => Commit(false)">Save prompt</button>
+            </div>
+        }
+        else if (panel == "delete")
+        {
+            <p>This will remove “@title” and its local usage history.</p>
+            <div class="line">
+                <button type="button" @onclick='() => panel = "edit"'>Cancel</button>
+                <button type="button" class="solid" @onclick="() => Commit(true)">Delete prompt</button>
+            </div>
+        }
+        else if (panel == "fill")
+        {
+            <form class="fill-fields" @onsubmit="() => CopyAsync(Filled)" @onsubmit:preventDefault>
+                @foreach (var name in values.Keys)
+                {
+                    <label>@name<input autocomplete="off" @bind="values[name]" @bind:event="oninput" /></label>
+                }
+                <pre>@Filled</pre>
+                <div class="line">
+                    <button type="button" @onclick="CopyTemplate">Copy original</button>
+                    <button type="submit" class="solid">Copy prompt</button>
+                </div>
+            </form>
+        }
+        else if (panel == "preview" && Current is { } item)
+        {
+            @Preview(item)
+        }
+        else if (panel == "usage")
+        {
+            <p>Successful copies on this browser · @TotalCopies total</p>
+            @foreach (var p in library.Prompts.Concat(bookmarks).Where(p => Count(p) > 0).OrderByDescending(Count))
+            {
+                <div class="line"><span>@p.Title</span><b>@Count(p)</b></div>
+            }
+        }
+        @if (error is not null)
+        {
+            <p role="alert">@error</p>
+        }
+    </dialog>
+</section>
+
+@code {
+    private int TotalCopies => library.Prompts.Concat(bookmarks).Sum(Count);
+
+    private RenderFragment CopyButton(Prompt prompt) => @<button type="button" class="copy" title="@(string.IsNullOrEmpty(prompt.Body) ? "Open the gist to load content" : prompt.Title)" disabled="@string.IsNullOrEmpty(prompt.Body)"
+        aria-label="@(HasFields(prompt.Body) ? "Fill and copy" : "Copy raw content")" @onclick="() => PrepareCopy([prompt])">
+        @if (copied == prompt.Id)
+        {
+            <span role="status">Copied!</span>
+        }
+        else
+        {
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2" /><path d="M15 5V3H3V15H5" /></svg>
+            @(HasFields(prompt.Body) ? "Fill & copy" : "Copy")
+        }
+    </button>;
+
+    private RenderFragment Preview(Prompt prompt) => @<div class="preview">
+        <h2>@prompt.Title</h2>
+        <small>@prompt.Category · @Count(prompt) copies</small>
+        <pre>@prompt.Body</pre>
+        <div class="line">
+            @if (IsGist(prompt))
+            {
+                <a href="@GistUrl(prompt)">Open gist ↗</a>
+            }
+            else
+            {
+                <button type="button" @onclick="() => Edit(prompt)">Edit</button>
+            }
+            @CopyButton(prompt)
+        </div>
+    </div>;
+}
