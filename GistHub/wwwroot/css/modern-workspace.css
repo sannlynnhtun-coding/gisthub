@@ -1,0 +1,241 @@
+/* Modern shares the portal drawer, keyboard controls and command panels. */
+.neo-main.modern-workspace {
+    --portal-sidebar-width: 232px;
+    --rail: #181b32;
+    --rail-text: #d6daee;
+    --rail-active: #6051e8;
+    grid-template-rows: 66px minmax(0, 1fr);
+}
+:root[data-interface-style] main.modern-workspace > .workspace-ribbon.portal-sidebar {
+    background: var(--rail) !important;
+    color: var(--rail-text);
+    border: 0 !important;
+    padding-block: 10px;
+    padding-inline: 14px;
+    scrollbar-color: #3b405f transparent;
+    scrollbar-gutter: stable;
+}
+.modern-workspace .portal-sidebar-heading {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--rail);
+    box-shadow: 0 -10px 0 var(--rail);
+    flex: none;
+    margin: 0;
+    min-height: 48px;
+    padding-block: 0;
+    border: none;
+}
+.modern-workspace .portal-sidebar-brand {
+    color: #fff;
+    font-size: 21px;
+    font-weight: 700;
+    letter-spacing: -.7px;
+}
+.modern-logo {
+    width: 34px;
+    height: 34px;
+    padding: 6px;
+    background: linear-gradient(140deg,#9e96ff,#5845e5);
+    border-radius: 10px;
+}
+.modern-workspace .portal-sidebar .portal-sidebar-collapse { color: var(--rail-text); }
+.modern-workspace .portal-sidebar .portal-sidebar-collapse:hover { background: #303555; }
+.modern-workspace .workspace-ribbon .workspace-tabs { gap: 2px; }
+.modern-label {
+    color: #a5accb;
+    font-size: 10.5px;
+    font-weight: 650;
+    text-transform: uppercase;
+    letter-spacing: 1.45px;
+    margin: 18px 12px 5px;
+}
+.modern-item { position: relative; display: flex; align-items: center; }
+:root[data-interface-style][data-theme] .neo-main.modern-workspace .workspace-ribbon .workspace-tabs > button,
+.modern-workspace .modern-item > a {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 36px;
+    padding-inline: 12px;
+    padding-block: 7px;
+    border-radius: 8px !important;
+    text-decoration: none;
+    font: 500 13.5px/1.45 var(--font-ui, system-ui) !important;
+    color: var(--rail-text) !important;
+    background: transparent !important;
+}
+.modern-item a svg, .modern-bottom svg {
+    width: 18px;
+    height: 18px;
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.modern-workspace .workspace-ribbon .workspace-tabs > button { white-space: normal; }
+.modern-workspace .workspace-ribbon .workspace-tabs > * { scroll-margin-top: 54px; }
+:root[data-interface-style] .modern-workspace .workspace-ribbon .workspace-tabs > button:is(:hover,[aria-expanded=true]),
+.modern-workspace .modern-item > a:hover { background: #292e4c !important; color: white !important; }
+.modern-workspace .modern-item > a[aria-current=page] { background: var(--rail-active) !important; color: white !important; }
+.modern-workspace .modern-item > button {
+    position: absolute;
+    inset-inline-end: 4px;
+    min-width: 30px;
+    min-height: 30px;
+    opacity: 0;
+    color: white;
+    font-size: 16px;
+}
+.modern-item:is(:hover,:focus-within) > button, .modern-item > button[aria-pressed=true] { opacity: 1; }
+.modern-workspace .modern-item > button:hover { background: #ffffff22; border-radius: 6px; }
+.modern-workspace .portal-submenu:not([hidden]) {
+    margin: 2px 0 6px;
+    padding: 6px;
+    border: 0;
+    background: hsl(var(--card));
+    color: hsl(var(--foreground));
+    border-radius: 10px;
+}
+.modern-workspace .portal-sidebar :is(button,a):focus-visible { outline: 2px solid #c4c0ff !important; }
+:root[data-interface-style] .neo-main.modern-workspace > header.neo-topbar.excel-topbar {
+    height: 66px;
+    background: hsl(var(--card)) !important;
+    border-bottom: 1px solid hsl(var(--border)) !important;
+}
+.modern-workspace .excel-workspace-title { flex: 1; min-width: 0; color: hsl(var(--foreground)); }
+.modern-workspace .excel-workspace-title > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.modern-crumb { color: hsl(var(--muted-foreground)); white-space: nowrap; }
+.modern-workspace .neo-topbar-actions { min-width: 0; }
+.modern-workspace .neo-topbar-search { order: -1; }
+.modern-workspace .neo-content { width: 100%; max-width: 1340px; min-width: 0; }
+.modern-workspace .neo-canvas { min-width: 0; background: hsl(var(--background)); }
+.modern-workspace .neo-decor, .modern-bottom { display: none; }
+.not-found-message { max-width: 100%; }
+.not-found-message .neo-404 { font-size: clamp(64px, 22vw, 140px); margin-block-end: 20px; }
+.modern-workspace :is(.neo-login-screen,.neo-not-found) { min-height: 75dvh; }
+.modern-workspace > :is([data-testid=gist-scope-warning],.workspace-layout-error) {
+    grid-column: 2;
+    grid-row: 2;
+    z-index: 10;
+    align-self: start;
+}
+.modern-workspace:has(> [data-testid=gist-scope-warning]) { grid-template-rows: 66px auto minmax(0,1fr); }
+.modern-workspace:has(> [data-testid=gist-scope-warning]) > .neo-canvas { grid-row: 3; }
+@media (min-width: 768px) {
+    :root[data-interface-style] .neo-main.modern-workspace > .neo-canvas:not(.neo-canvas--tool) {
+        padding-block: 28px !important;
+        padding-inline: clamp(22px, 3vw, 60px) !important;
+    }
+}
+@media (max-width: 1220px) {
+    .modern-crumb { display: none; }
+}
+@media (max-width: 767px) {
+    .neo-main.modern-workspace { grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr) auto; }
+    :root[data-interface-style] .neo-main.modern-workspace > header.neo-topbar.excel-topbar { height: auto; }
+    .modern-workspace .modern-bottom {
+        grid-row: -2;
+        grid-column: 1;
+        display: flex;
+        justify-content: space-around;
+        background: hsl(var(--card));
+        border-top: 1px solid hsl(var(--border));
+        padding-block: 6px;
+        margin-bottom: env(safe-area-inset-bottom);
+    }
+    .modern-bottom :is(a,button) {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        min-height: 46px;
+        text-decoration: none;
+        color: inherit;
+        font-size: 11px;
+    }
+    .modern-bottom :is(a,button):is(:hover,:focus-visible,[aria-expanded=true],[aria-current=page]) {
+        color: color-mix(in srgb, hsl(var(--primary)) 65%, hsl(var(--foreground)));
+        background: color-mix(in srgb, hsl(var(--primary)) 12%, transparent);
+        border-radius: 10px;
+    }
+    .modern-workspace:has(> [data-testid=gist-scope-warning]) { grid-template-rows: auto auto minmax(0,1fr) auto; }
+    .modern-workspace > [data-testid=gist-scope-warning] { grid-column: 1; }
+    .modern-workspace:has(> [data-testid=gist-scope-warning]) > :is(.portal-sidebar,.portal-navigation-scrim) { grid-row: 2 / 4; }
+}
+@media (pointer: coarse) {
+    .modern-workspace .modern-item > button { opacity: 1; min-width: 42px; min-height: 42px; }
+    .modern-workspace .modern-item > a { min-height: 44px; }
+}
+@media print { .modern-bottom { display: none !important; } }
+
+
+/* Leave space for collection actions between the phone and desktop breakpoints. */
+@media (min-width: 768px) and (max-width: 1099px) {
+    :root[data-interface-style] main.modern-workspace > .excel-topbar .neo-topbar-actions {
+        flex: none;
+        flex-wrap: nowrap;
+    }
+    .modern-workspace .excel-topbar .workspace-more-panel:not(:popover-open) { display: none; }
+    .neo-main.modern-workspace .excel-topbar .neo-topbar-actions .workspace-more-trigger {
+        display: inline-flex !important;
+        width: auto !important;
+        padding-inline: 10px !important;
+    }
+    .modern-workspace .workspace-more-panel:popover-open {
+        display: grid;
+        position: fixed;
+        inset: 64px 12px auto auto;
+        margin: 0;
+        width: 312px;
+        max-height: calc(100dvh - 76px);
+        overflow: auto;
+        padding: 10px;
+        border: 1px solid hsl(var(--border));
+        border-radius: 12px;
+        background: hsl(var(--card));
+        color: hsl(var(--foreground));
+        box-shadow: 0 6px 28px #11163424;
+        gap: 4px;
+    }
+    :root[data-interface-style] .modern-workspace .excel-topbar .workspace-more-panel :is(.neo-icon-button,.neo-new-snippet) {
+        display: flex;
+        align-items: center;
+        justify-content: flex-start;
+        gap: 10px;
+        width: 100% !important;
+        height: auto !important;
+        min-height: 42px;
+        padding: 8px !important;
+    }
+    .modern-workspace .workspace-more-panel :is(.neo-icon-button,.neo-new-snippet)::after { content: attr(aria-label) / ""; }
+    .modern-workspace .workspace-more-panel [data-testid=blur-files-trigger]::after { content: attr(title) / ""; }
+    .modern-workspace .workspace-more-panel .neo-new-snippet__label { display: none; }
+}
+:root[data-interface-style] .neo-topbar .workspace-layout-toggle { grid-auto-columns: auto; }
+@media (max-width: 370px) {
+    :root[data-interface-style] .neo-topbar .workspace-layout-toggle button { padding-inline: 4px !important; }
+}
+:root[data-interface-style] .modern-workspace :is(.portal-collection-heading,.dashboard-toolbar) > h1 {
+    font-family: var(--font-ui, system-ui) !important;
+    font-size: 26px;
+    font-weight: 680;
+    letter-spacing: -.04em;
+}
+@media (min-width: 1240px) {
+    :root[data-interface-style] .neo-main.modern-workspace .excel-topbar .neo-topbar-actions .neo-topbar-search {
+        width: clamp(208px,18vw,350px) !important;
+        height: 38px !important;
+        border-radius: 10px !important;
+        padding-inline: 12px !important;
+        text-transform: none !important;
+    }
+    .modern-workspace .portal-search-key { margin-inline-start: auto; }
+}
+

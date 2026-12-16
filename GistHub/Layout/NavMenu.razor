@@ -3,7 +3,19 @@
 
 <section id="portal-navigation" @onkeydown="HandleNavigationKey" inert="@(IsSidebarCollapsed ? "" : null)" data-dragging="@DraggedId" class="workspace-ribbon portal-sidebar @(SelectedTab == "Quick Access" ? "is-quick-access" : "")" role="@(IsAdminPortal ? "navigation" : null)" aria-label="@(IsAdminPortal ? "Workspace navigation" : "Workspace toolbar")">
     <div class="portal-sidebar-heading">
-        <a class="portal-sidebar-brand" href="./"><img src="icons/gitpulse-brand.png" width="28" height="28" alt="" /><span>GistHub</span></a>
+        <a class="portal-sidebar-brand" href="./">
+            @if (IsModern)
+            {
+                <svg class="modern-logo" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+                    <path d="M12 2 2 7l10 5 10-5zM2 12l10 5 10-5M2 17l10 5 10-5"/>
+                </svg>
+            }
+            else
+            {
+                <img src="icons/gitpulse-brand.png" width="28" height="28" alt="" />
+            }
+            <span>GistHub</span>
+        </a>
         <button type="button" class="portal-sidebar-toggle portal-sidebar-collapse" aria-label="Hide sidebar" title="Hide sidebar" aria-controls="portal-navigation" aria-expanded="true" @onclick="() => OnToggleSidebar.InvokeAsync()">
             <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="4" /><path d="M9 3v18M5.5 7h1M5.5 10h1" /></svg>
         </button>
@@ -12,13 +24,48 @@
     <div class="workspace-tabs" role="@(IsAdminPortal ? null : "tablist")" aria-orientation="@(IsAdminPortal ? null : "horizontal")" aria-label="Workspace commands">
         @foreach (var tab in Tabs)
         {
-            @if (IsAdminPortal && tab is ("Home" or "Tools" or "View"))
+            @if (IsModern && tab == "Home")
+            {
+                <span class="modern-label">My prompts</span>
+                @ModernLink("", "All prompts", "grid", "home")
+                @ModernLink("?prompts=pinned", "Pinned", "pin")
+                @ModernLink("?prompts=favorites", "Favorites", "star")
+                @ModernLink("?prompts=recent", "Recently used", "clock")
+                @ModernLink("?prompts=frequent", "Most used", "trend")
+                @ModernLink("?prompts=templates", "Templates", "code")
+                continue;
+            }
+            @if (IsModern && tab == "Discover")
+            {
+                <span class="modern-label">Library</span>
+                @ModernLink("my-gists", "My Gists", "folder")
+                @ModernLink("my-gists?favorites=true", "Bookmarks", "bookmark", "my-collection")
+                @ModernLink("collections", "Playlists", "playlist", "playlists")
+                @ModernLink("my-gists?tags=true", "Tags", "tag")
+                @ModernLink("editor", "New snippet", "plus", "new-snippet")
+                <span class="modern-label">Explore</span>
+                @ModernLink("discovery", "Discovery", "compass", "discovery")
+                @ModernLink("slh-collection", "SLH Collection", "layers", "slh-collection")
+                @ModernLink("trending", "Trending", "trend", "trending")
+                <span class="modern-label">Workbench</span>
+                @ModernLink("tools", "All tools", "grid")
+                @ModernLink("agent-skills", "AI Tools & Skills", "code")
+                @ModernLink("dashboard", "Dashboard", "chart", "dashboard")
+                continue;
+            }
+            @if (IsModern && tab == "View")
+            {
+                <span class="modern-label">Preferences</span>
+                @ModernLink("settings", "Settings & sync", "settings")
+                @ModernLink("login", "Connect GitHub", "user")
+            }
+            @if (!IsModern && IsAdminPortal && tab is ("Home" or "Tools" or "View"))
             {
                 <span class="portal-nav-section" aria-hidden="true">@(tab == "Home" ? "Workspace" : tab == "Tools" ? "Workbench" : "Preferences")</span>
             }
             <button @ref="TabButtons[tab]" data-testid="@(tab == "Tools" ? "tools-trigger" : null)" id="@($"workspace-tab-{tab.Replace(" ", "")}")" data-workspace-category="@tab" role="@(IsAdminPortal ? null : "tab")" type="button"
                     aria-selected="@(IsAdminPortal ? null : SelectedTab == tab ? "true" : "false")" aria-expanded="@(IsAdminPortal ? SelectedTab == tab && !IsCollapsed ? "true" : "false" : null)" aria-controls="@(IsAdminPortal ? $"workspace-submenu-{tab.Replace(" ", "")}" : "workspace-commands")"
-                    tabindex="@(IsAdminPortal || SelectedTab == tab ? 0 : -1)" @onclick="() => SelectCategory(tab)"><svg class="portal-category-icon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="@CategoryIcon(tab)" /></svg>@tab@if (IsAdminPortal) { <svg class="portal-parent-chevron" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6" /></svg> }</button>
+                    tabindex="@(IsAdminPortal || SelectedTab == tab ? 0 : -1)" @onclick="() => SelectCategory(tab)"><svg class="portal-category-icon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="@CategoryIcon(tab)" /></svg>@(IsModern ? ModernLabel(tab) : tab)@if (IsAdminPortal) { <svg class="portal-parent-chevron" aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6" /></svg> }</button>
             @if (IsAdminPortal)
             {
                 <div id="@($"workspace-submenu-{tab.Replace(" ", "")}")" class="portal-submenu" hidden="@(SelectedTab != tab || IsCollapsed)">
@@ -37,6 +84,60 @@
 </section>
 
 @code {
+    [Parameter] public bool IsModern { get; set; }
+    [Parameter] public string CurrentRoute { get; set; } = "";
+
+    private static string ModernLabel(string tab) => tab switch
+    {
+        "View" => "Appearance & sound",
+        "Tools" => "Utilities",
+        _ => tab
+    };
+
+    private bool IsCurrent(string route) => route switch
+    {
+        "my-gists" => CurrentRoute.StartsWith("view/") || (CurrentRoute.StartsWith("my-gists") && !CurrentRoute.Contains("favorites=true") && !CurrentRoute.Contains("tags=true")),
+        "my-gists?favorites=true" => CurrentRoute.StartsWith("my-gists") && CurrentRoute.Contains("favorites=true") && !CurrentRoute.Contains("tags=true"),
+        "my-gists?tags=true" => CurrentRoute.StartsWith("my-gists") && CurrentRoute.Contains("tags=true"),
+        "tools" or "slh-collection" or "editor" => CurrentRoute == route || CurrentRoute.StartsWith(route + "/"),
+        _ => CurrentRoute == route
+    };
+
+    private RenderFragment ModernLink(string route, string label, string icon, string? command = null) => @<div class="modern-item">
+        <a href="@("./" + route)" aria-current="@(IsCurrent(route) ? "page" : null)">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                @if (ModernIcons.TryGetValue(icon, out var path))
+                {
+                    <path d="@path" />
+                }
+                else
+                {
+                    <use href="@($"icons/gitpulse.svg#{icon}")" />
+                }
+            </svg>
+            @label
+        </a>
+        @if (command is not null && (SelectedTab != "Quick Access" || IsCollapsed || !QuickIds.Contains(command)))
+        {
+            var pinned = QuickIds.Contains(command);
+            var action = pinned ? $"Remove {label} from Quick Access" : $"Add {label} to Quick Access";
+            <button type="button" disabled="@(Saving || !Loaded)" title="@action" aria-label="@action"
+                    aria-pressed="@(pinned ? "true" : "false")" data-quick-access-toggle="@command"
+                    @onclick="() => ToggleAsync(command)">@(pinned ? "★" : "☆")</button>
+        }
+    </div>;
+
+    private static readonly Dictionary<string, string> ModernIcons = new()
+    {
+        ["pin"] = "M15 3l6 6-4 1-5 6-1 4-7-7 4-1 6-5zM3 21l5-5",
+        ["trend"] = "m2 17 7-7 4 4 9-9m-7 0h7v7",
+        ["bookmark"] = "M5 4a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v17l-7-4-7 4z",
+        ["playlist"] = "M3 5h17M3 11h10M3 17h8M16 13l6 4-6 4z",
+        ["tag"] = "M3 3h9l10 10-9 9L3 12z M8 8h.1",
+        ["layers"] = "M12 2 2 7l10 5 10-5zM2 12l10 5 10-5M2 17l10 5 10-5",
+        ["user"] = "M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2"
+    };
+
     private RenderFragment CommandPanel => @<div id="workspace-commands" role="@(IsAdminPortal ? "region" : "tabpanel")" aria-labelledby="@($"workspace-tab-{SelectedTab.Replace(" ", "")}")" class="workspace-commands" hidden="@IsCollapsed">
         <p class="portal-command-label">@SelectedTab</p>
         <div class="workspace-command-area">

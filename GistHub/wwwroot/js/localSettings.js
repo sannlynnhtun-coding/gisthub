@@ -45,7 +45,7 @@ function parseBackup(json) {
         if (key === 'gisthub:notifications-volume') {
             if (!value.trim() || !Number.isFinite(Number(value)) || Number(value) < 0 || Number(value) > 1) throw new Error('Invalid notification volume.');
         } else if (key === 'gisthub:workspace-layout') {
-            if (!['excel', 'admin'].includes(value)) throw new Error('Invalid workspace layout.');
+            if (!['modern', 'excel', 'admin'].includes(value)) throw new Error('Invalid workspace layout.');
         } else if (key === 'gisthub:quick-access') {
             backup.preferences[key] = JSON.stringify(validateQuickAccess(value));
         } else if (key === 'gisthub:markdown-cards-draft') {

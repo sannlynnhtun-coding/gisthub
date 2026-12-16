@@ -5,7 +5,7 @@
 <div class="neo-app-shell relative min-h-screen flex bg-background text-foreground @(AreFilesBlurred ? "gist-files-blurred" : "")"
      inert="@(IsModalOpen ? "" : null)">
 
-    <main class="neo-main @(IsAdminPortal ? "admin-portal" : "excel-workspace") flex-1 flex flex-col min-w-0 h-screen overflow-hidden @(IsNavigationOpen ? "is-navigation-open" : "") @(IsAdminPortal && IsSidebarCollapsed ? "is-sidebar-collapsed" : "")">
+    <main class="neo-main @(HasSidebar ? "admin-portal" : "excel-workspace") @(IsModern ? "modern-workspace" : "") flex-1 flex flex-col min-w-0 h-screen overflow-hidden @(IsNavigationOpen ? "is-navigation-open" : "") @(HasSidebar && IsSidebarCollapsed ? "is-sidebar-collapsed" : "")">
         <header class="neo-topbar excel-topbar flex items-center justify-between px-6 glass sticky top-0 z-40">
             <div class="neo-topbar-brand flex items-center gap-4">
                 <button @ref="MobileNavigationToggle" type="button" class="portal-menu-toggle" aria-label="Toggle workspace navigation" aria-controls="portal-navigation" aria-expanded="@(IsNavigationOpen ? "true" : "false")" @onclick="() => { IsSidebarCollapsed = false; IsNavigationOpen = !IsNavigationOpen; }">
@@ -24,14 +24,19 @@
                 <button @ref="SidebarToggle" type="button" class="portal-sidebar-toggle" aria-controls="portal-navigation" aria-expanded="@(!IsSidebarCollapsed ? "true" : "false")" aria-label="@(IsSidebarCollapsed ? "Show sidebar" : "Hide sidebar")" title="@(IsSidebarCollapsed ? "Show sidebar" : "Hide sidebar")" @onclick="ToggleSidebar">
                     <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="4" /><path d="M9 3v18M5.5 7h1M5.5 10h1" /></svg>
                 </button>
+                @if (IsModern)
+                {
+                    <span class="modern-crumb">Workspace　/</span>
+                }
                 <span>@WorkspaceTitle</span>
             </div>
             <div class="neo-topbar-actions flex items-center gap-3">
                 <div id="workspace-more" class="workspace-more-panel" popover="auto" role="group" aria-label="More workspace actions"
-                     onclick="if (event.target.closest('button:not(:disabled):not([data-workspace-layout]), a[href]')) this.hidePopover()">
+                     onclick="if (event.target.closest('button:not(:disabled):not([data-workspace-layout]), a[href]') || (innerWidth >= 768 && event.target.closest('[data-workspace-layout]'))) this.hidePopover()">
                     <div class="workspace-layout-toggle" role="group" aria-label="Workspace layout">
-                        <button type="button" data-workspace-layout="excel" aria-pressed="@(!IsAdminPortal ? "true" : "false")" @onclick='() => ChangeWorkspaceLayout("excel")'>Excel</button>
-                        <button type="button" data-workspace-layout="admin" aria-pressed="@(IsAdminPortal ? "true" : "false")" @onclick='() => ChangeWorkspaceLayout("admin")'>Admin portal</button>
+                        <button type="button" data-workspace-layout="modern" aria-pressed="@(IsModern ? "true" : "false")" @onclick='() => ChangeWorkspaceLayout("modern")'>Modern</button>
+                        <button type="button" data-workspace-layout="excel" aria-pressed="@(!HasSidebar ? "true" : "false")" @onclick='() => ChangeWorkspaceLayout("excel")'>Excel</button>
+                        <button type="button" data-workspace-layout="admin" aria-pressed="@(WorkspaceLayout == "admin" ? "true" : "false")" @onclick='() => ChangeWorkspaceLayout("admin")'>Admin portal</button>
                     </div>
                     <NavLink href="editor" class="neo-new-snippet btn btn-primary btn-md" title="Create a new snippet" aria-label="New snippet">
                         <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
@@ -62,7 +67,7 @@
                         aria-haspopup="dialog"
                         aria-expanded="@IsGlobalSearchOpen">
                     <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-                    @if (IsAdminPortal)
+                    @if (HasSidebar)
                     {
                         <span class="portal-search-label" aria-hidden="true">Search gists</span>
                         <kbd class="portal-search-key" aria-hidden="true">Ctrl K</kbd>
@@ -74,11 +79,13 @@
             </div>
         </header>
         <SectionOutlet SectionName="backup-reminder-error" />
-        @if (IsAdminPortal && IsNavigationOpen)
+        @if (HasSidebar && IsNavigationOpen)
         {
             <button type="button" class="portal-navigation-scrim" tabindex="-1" aria-label="Close workspace navigation" @onclick="CloseMobileNavigation"></button>
         }
-        <NavMenu @ref="WorkspaceNavigation" OnOpenWorkbenchTool="OpenWorkbenchTool" OnQuickToolsChanged="SetQuickTools" OnToggleSidebar="ToggleSidebar" OnNavigationEscape="CloseMobileNavigation" IsAdminPortal="IsAdminPortal" IsSidebarCollapsed="@(IsAdminPortal && IsSidebarCollapsed)" />
+        <NavMenu @ref="WorkspaceNavigation" OnOpenWorkbenchTool="OpenWorkbenchTool" OnQuickToolsChanged="SetQuickTools"
+                 OnToggleSidebar="ToggleSidebar" OnNavigationEscape="CloseMobileNavigation" IsAdminPortal="HasSidebar"
+                 IsModern="IsModern" CurrentRoute="@CurrentRoute" IsSidebarCollapsed="@(HasSidebar && IsSidebarCollapsed)" />
         @if (WorkspaceLayoutError is not null) { <p role="status" class="workspace-layout-error">@WorkspaceLayoutError</p> }
         @if (AppState.CurrentProfile is { IsGistScopeMissing: true } profile)
         {
@@ -102,7 +109,7 @@
             <div hidden="@IsToolWorkspaceVisible" class="neo-content max-w-6xl mx-auto space-y-10 animate-in fade-in duration-500">
                 @if (!IsProfileReady)
                 {
-                    <p role="status">Loading your local workspaceâ€¦</p>
+                    <p role="status">Loading your local workspace…</p>
                 }
                 else if (ProfileLoadFailed)
                 {
@@ -121,6 +128,19 @@
                 }
             </div>
         </div>
+        @if (IsModern)
+        {
+            <nav class="modern-bottom" aria-label="Mobile shortcuts">
+                <a href="./" aria-current="@(CurrentPath == "" ? "page" : null)"><svg aria-hidden="true"><use href="icons/gitpulse.svg#home" /></svg>Home</a>
+                <a href="my-gists" aria-current="@(CurrentPath is "my-gists" or "view" ? "page" : null)"><svg aria-hidden="true"><use href="icons/gitpulse.svg#folder" /></svg>Gists</a>
+                <a href="editor" aria-current="@(CurrentPath == "editor" ? "page" : null)"><svg aria-hidden="true"><use href="icons/gitpulse.svg#plus" /></svg>New gist</a>
+                <a href="tools" aria-current="@(CurrentPath is "tools" or "agent-skills" ? "page" : null)"><svg aria-hidden="true"><use href="icons/gitpulse.svg#grid" /></svg>Tools</a>
+                <button type="button" aria-expanded="@(IsNavigationOpen ? "true" : "false")" aria-controls="portal-navigation"
+                        @onclick="() => { IsSidebarCollapsed = false; IsNavigationOpen = !IsNavigationOpen; }">
+                    <svg aria-hidden="true"><use href="icons/gitpulse.svg#settings" /></svg>Menu
+                </button>
+            </nav>
+        }
     </main>
 </div>
 
@@ -149,12 +169,16 @@
     private const string FilesBlurredStorageKey = "gisthub:files-blurred";
 
     private bool IsProfileReady;
-    private string WorkspaceLayout = "excel";
-    private bool IsAdminPortal => WorkspaceLayout == "admin";
+    private string WorkspaceLayout = "modern";
+    private bool IsModern => WorkspaceLayout == "modern";
+    private bool HasSidebar => WorkspaceLayout != "excel";
+    private string CurrentRoute => ActivePageTool is { } tool && ToolWorkspace.Pages.TryGetValue(tool, out var page)
+        ? page.Route : Navigation.ToBaseRelativePath(Navigation.Uri).Split('#')[0].Trim('/');
+    private string CurrentPath => CurrentRoute.Split('?', '/')[0];
     private string? WorkspaceLayoutError;
     private async Task ChangeWorkspaceLayout(string layout)
     {
-        if (layout is not ("excel" or "admin")) return;
+        if (layout is not ("modern" or "excel" or "admin")) return;
         try
         {
             await JS.InvokeVoidAsync("gistHubBackup.setPreference", "gisthub:workspace-layout", layout);
@@ -167,7 +191,13 @@
     }
     private string WorkspaceTitle => ActivePageTool ?? (Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].Trim('/') switch
     {
-        "" => "Home", "my-gists" => "My Collection", "discovery" => "Discovery", "collections" => "Playlists",
+        "" => IsModern ? "Prompts" : "Home",
+        "my-gists" when CurrentRoute.Contains("tags=true") => "Tags",
+        "my-gists" when CurrentRoute.Contains("favorites=true") => "Bookmarks",
+        "my-gists" => "My Collection", "discovery" => "Discovery", "collections" => "Playlists",
+        "404" => "Page not found", var path when path.StartsWith("view/") => "Gist",
+        var path when path.StartsWith("editor/") => "Snippet Editor",
+        var path when path.StartsWith("slh-collection/") => "SLH Collection",
         "slh-collection" => "SLH Collection", "editor" => "Snippet Editor", "settings" => "Local settings",
         "trending" => "Trending Now", "dashboard" => "Repository Dashboard", "login" => "Connect GitHub", _ => "Workspace"
     });
@@ -266,9 +296,9 @@
             try
             {
                 var layout = await JS.InvokeAsync<string?>("localStorage.getItem", "gisthub:workspace-layout");
-                if (layout is "excel" or "admin") WorkspaceLayout = layout;
+                if (layout is "modern" or "excel" or "admin") WorkspaceLayout = layout;
             }
-            catch (JSException) { WorkspaceLayoutError = "Workspace layout could not be loaded. Using Excel workspace."; }
+            catch (JSException) { WorkspaceLayoutError = "Workspace layout could not be loaded. Using Modern workspace."; }
             var storedBlur = await JS.InvokeAsync<string?>("localStorage.getItem", FilesBlurredStorageKey);
             AreFilesBlurred = string.Equals(storedBlur, "true", StringComparison.OrdinalIgnoreCase);
 
@@ -339,6 +369,7 @@
     private async Task OpenToolFromGuide((string Name, ElementReference Trigger) tool)
     {
         if (ToolWorkspaceHost is not null && !await ToolWorkspaceHost.SaveDraftAsync()) return;
+        IsNavigationOpen = false;
         GuideToolName = tool.Name;
         GuideToolTrigger = tool.Trigger;
         switch (tool.Name)
