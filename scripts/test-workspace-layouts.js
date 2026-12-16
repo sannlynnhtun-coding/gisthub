@@ -4,7 +4,9 @@ async function testWorkspaceLayouts() {
     const choose = async value => {
         const button = document.querySelector(`[data-workspace-layout="${value}"]`);
         button.click();
-        for (let i = 0; i < 60 && (localStorage.getItem('gisthub:workspace-layout') !== value || !!document.querySelector('.admin-portal') !== (value === 'admin')); i++) await settle();
+        const selector = { excel: '.excel-workspace', admin: '.admin-portal:not(.modern-workspace)', modern: '.modern-workspace' }[value];
+        for (let i = 0; i < 60 && (localStorage.getItem('gisthub:workspace-layout') !== value || !document.querySelector(selector)); i++) await settle();
+        check(document.querySelector(selector), 'Selected workspace is rendered');
         check(localStorage.getItem('gisthub:workspace-layout') === value, 'Layout choice persists');
         check(button.getAttribute('aria-pressed') === 'true' && document.querySelectorAll('.workspace-layout-toggle [aria-pressed=true]').length === 1, 'Only the chosen layout is pressed');
     };
@@ -45,5 +47,13 @@ async function testWorkspaceLayouts() {
     check(document.querySelector('#workspace-commands [data-testid="markdown-live-preview-menu-item"]'), 'Switching layout preserves selected category');
     await choose('admin');
     check(document.querySelector('#workspace-submenu-Markdown [data-testid="markdown-live-preview-menu-item"]'), 'Switching back preserves dropdown contents');
-    return 'PASS: Excel/Admin selection, local persistence, parent dropdowns and preserved command selection.';
+    await choose('modern');
+    check(document.querySelector('.modern-item a[href="./?prompts=recent"]'), 'Modern sidebar exposes prompt filters');
+    check(document.querySelector('.modern-item a[href="./my-gists?tags=true"]'), 'Modern sidebar exposes the tag filter');
+    check(document.querySelector('#workspace-submenu-Markdown [data-testid="markdown-live-preview-menu-item"]'), 'Modern keeps the active tool category');
+    const modernBackup = JSON.parse(await settings.createBackup());
+    check(modernBackup.preferences['gisthub:workspace-layout'] === 'modern', 'Backup includes Modern');
+    await settings.inspectBackup(JSON.stringify(modernBackup));
+    await choose('admin');
+    return 'PASS: Modern, Excel and Admin selection, backups, parent dropdowns and preserved command selection.';
 }
