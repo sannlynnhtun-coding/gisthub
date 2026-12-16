@@ -460,15 +460,28 @@
         const stack = `"${font.family}", "Noto Sans Myanmar Variable", "Myanmar Text", ${developer ? 'monospace' : 'system-ui, sans-serif'}`;
         root.dataset.font = font.id;
         root.style.setProperty('--font-ui', stack);
-        if (developer) root.style.setProperty('--font-code', stack);
-        else root.style.removeProperty('--font-code');
+
         if (font.id === 'default') root.style.removeProperty('--style-heading-font');
         else root.style.setProperty('--style-heading-font', stack);
         if (persist) {
             try { window.gistHubBackup.setPreference('gisthub:font', font.id); } catch { /* Storage can be disabled. */ }
         }
+        if (persist) window.notifyGistHubAppearance?.();
         return font.id;
     };
+    window.getGistHubCodeFonts = () => fonts.filter(font => font.group === 'Developer' || font.group === 'Monospace');
+    window.getGistHubCodeFont = () => document.documentElement.dataset.codeFont;
+    window.applyGistHubCodeFont = (id, persist = true) => {
+        const font = window.getGistHubCodeFonts().find(font => font.id === id) ?? fonts.find(font => font.id === 'jetbrains-mono');
+        if (persist) window.gistHubBackup.setPreference('gisthub:code-font', font.id);
+        document.documentElement.dataset.codeFont = font.id;
+        document.documentElement.style.setProperty('--font-code', `"${font.family}", "Noto Sans Myanmar Variable", "Myanmar Text", monospace`);
+        if (persist) window.notifyGistHubAppearance?.();
+        return font.id;
+    };
+    let savedCode;
+    try { savedCode = localStorage.getItem('gisthub:code-font') || localStorage.getItem('gisthub:font'); } catch { }
+    window.applyGistHubCodeFont(savedCode, false);
     let saved;
     try { saved = localStorage.getItem('gisthub:font'); } catch { /* Use the reference UI font when storage is unavailable. */ }
     window.applyGistHubFont(saved, false);

@@ -35,10 +35,7 @@ for (const font of fonts) {
     assert.ok(app.properties.get('--font-ui').includes('Noto Sans Myanmar Variable'));
     assert.equal(app.storage.theme, 'dark');
     assert.equal(app.storage['gisthub:interface-style'], 'cruip');
-    if (font.group === 'Developer') {
-        assert.ok(app.properties.get('--font-code').includes(font.family));
-        assert.ok(boot(font.id).properties.get('--font-code').includes(font.family));
-    } else assert.ok(!app.properties.has('--font-code'), 'Regular fonts restore the default code font');
+    assert.ok(app.properties.get('--font-code').includes('JetBrains Mono'), 'UI font changes preserve the code font');
 }
 assert.deepEqual(Array.from(fonts.filter(f => f.group === 'Developer'), f => f.name), [
     'developer-JetBrains Mono', 'developer-Fira Code', 'developer-Geist Mono',
@@ -47,12 +44,17 @@ assert.deepEqual(Array.from(fonts.filter(f => f.group === 'Developer'), f => f.n
 app.window.applyGistHubFont('roboto');
 app.window.applyGistHubFont('developer-fira-code', false);
 assert.equal(app.storage['gisthub:font'], 'roboto');
-assert.ok(app.properties.get('--font-code').includes('Fira Code'));
+assert.ok(app.properties.get('--font-code').includes('JetBrains Mono'));
 app.window.applyGistHubFont('roboto', false);
-assert.ok(!app.properties.has('--font-code'), 'Cancelling a developer preview restores the saved code font');
+assert.ok(app.properties.get('--font-code').includes('JetBrains Mono'), 'Cancelling a UI preview preserves the code font');
 app.window.applyGistHubFont('lora', false);
 assert.equal(app.storage['gisthub:font'], 'roboto');
 assert.equal(app.window.getGistHubFont(), 'lora');
+app.window.applyGistHubCodeFont('developer-fira-code');
+assert.equal(app.storage['gisthub:code-font'], 'developer-fira-code');
+app.window.applyGistHubFont('roboto');
+assert.ok(app.properties.get('--font-code').includes('Fira Code'), 'Explicit code font survives UI changes');
+assert.equal(app.window.getGistHubCodeFonts().length, 8);
 app.window.applyGistHubFont('default');
 assert.ok(!app.properties.has('--style-heading-font'), 'Default restores style heading typography');
 assert.equal(boot('invalid').window.getGistHubFont(), 'plus-jakarta-sans');
@@ -62,4 +64,4 @@ for (const [, url] of css.matchAll(/url\(([^)]+)\)/g)) {
     assert.ok(existsSync(path));
     assert.equal(readFileSync(path).subarray(0, 4).toString(), path.pathname.endsWith('.otf') ? 'OTTO' : 'wOF2');
 }
-console.log('PASS: 75 local font choices, persistence, nonpersistent preview, defaults, Burmese fallback, developer code fonts, regular-font code fallback, palette independence and valid WOFF2/OTF assets.');
+console.log('PASS: 75 local font choices, persistence, nonpersistent preview, defaults, Burmese fallback, independent UI/code fonts, explicit code font persistence, palette independence and valid WOFF2/OTF assets.');
