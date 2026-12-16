@@ -48,7 +48,7 @@
 
 <div class="neo-page relative flex flex-col gap-6 pb-20">
     <header class="portal-collection-heading">
-        <h1>My Collection</h1>
+        <h1>@(ShowTags ? "Tags" : "My Collection")</h1>
         @if (AppState.IsAuthenticated)
         {
             <p>@(BookmarksOnly ? "Bookmarks" : "Gists") <span aria-hidden="true">·</span> @FilteredGists.Count of @TotalGistsCount shown</p>
@@ -163,6 +163,22 @@
         </div>
     </AutoDismissMessage>
 
+    @if (ShowTags && AppState.IsAuthenticated)
+    {
+        var availableTags = LocalGists.SelectMany(g => g.Tags).Distinct(StringComparer.OrdinalIgnoreCase).Order().ToList();
+        <div class="flex flex-wrap items-center gap-2" role="group" aria-label="Filter by tag">
+            <button type="button" class="btn btn-outline btn-md" aria-pressed="@(SelectedTag is null ? "true" : "false")" @onclick="() => SelectedTag = null">All gists</button>
+            @foreach (var tag in availableTags)
+            {
+                <button type="button" class="btn @(SelectedTag == tag ? "btn-primary" : "btn-outline") btn-md"
+                        aria-pressed="@(SelectedTag == tag ? "true" : "false")" @onclick="() => SelectedTag = tag">#@tag.TrimStart('#')</button>
+            }
+            @if (availableTags.Count == 0)
+            {
+                <span>No tags yet. Add #tags to gist descriptions to organize them here.</span>
+            }
+        </div>
+    }
     @if (!AppState.IsAuthenticated)
     {
         <div class="flex flex-col items-center justify-center py-20 border border-dashed rounded-xl bg-[#FDEBEC]">
@@ -318,6 +334,10 @@
     [SupplyParameterFromQuery(Name = "collection")]
     public string? CollectionFilter { get; set; }
 
+    [SupplyParameterFromQuery(Name = "tags")]
+    private bool ShowTags { get; set; }
+    private string? SelectedTag;
+
     private static readonly JsonSerializerOptions ImportJsonOptions = new(JsonSerializerDefaults.Web)
     {
         PropertyNameCaseInsensitive = true
@@ -351,6 +371,10 @@
         get
         {
             var gists = LocalGists.Where(IsInSelectedCollection);
+            if (ShowTags && SelectedTag is not null)
+            {
+                gists = gists.Where(g => g.Tags.Contains(SelectedTag, StringComparer.OrdinalIgnoreCase));
+            }
             return (BookmarksOnly ? gists.InBookmarkOrder() : gists.OrderByDescending(g => g.UpdatedAt)).ToList();
         }
     }
@@ -378,6 +402,7 @@
         }
 
         var query = new List<string>();
+        if (ShowTags) query.Add("tags=true");
         if (!BookmarksOnly)
         {
             query.Add("favorites=true");
@@ -519,6 +544,7 @@
     protected override void OnParametersSet()
     {
         BookmarksOnly = FavoritesOnly;
+        if (!ShowTags) SelectedTag = null;
     }
 
     protected override async Task OnInitializedAsync()
