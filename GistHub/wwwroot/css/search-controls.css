@@ -1,0 +1,15 @@
+/* Composite search fields own their border and keyboard focus on the wrapper. */
+:root[data-theme][data-interface-style] :is(.daily .search, .global-search-header .global-search-input-wrap, .neo-search-bar) > input:is([type="search"], [type="text"]) {
+    background: transparent !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    outline: none !important;
+    box-shadow: none !important;
+}
+
+:root[data-theme][data-interface-style] :is(.daily .search, .global-search-input-wrap, .neo-search-bar):focus-within {
+    border-color: hsl(var(--ring)) !important;
+    outline: 2px solid hsl(var(--ring)) !important;
+    outline-offset: 2px;
+    box-shadow: none !important;
+}

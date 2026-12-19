@@ -53,16 +53,11 @@
 .daily .solid { padding-inline: 16px; min-height: 40px; }
 .search { margin-block: 18px; padding-inline: 17px; padding-block: 8px; }
 .search svg { color: var(--action); height: 21px; width: 21px; }
-.search:focus-within { border-color: var(--action); box-shadow: 0 0 0 3px var(--tint); }
 .daily .search input[type=search] {
     color: inherit;
-    background: transparent !important;
-    box-shadow: none !important;
-    outline: none !important;
     min-width: 0;
     font-size: 16px;
     padding-block: 8px;
-    border: none !important;
     padding-inline: 0;
     flex: 1;
 }
