@@ -9,8 +9,8 @@ const figmaScript = readFileSync(new URL('../GistHub/wwwroot/js/figma-theme-cata
 const figmaCss = readFileSync(new URL('../GistHub/wwwroot/css/figma-themes.css', import.meta.url), 'utf8');
 const css = readFileSync(new URL('../GistHub/wwwroot/css/vscode-themes.css', import.meta.url), 'utf8');
 const snapshot = JSON.parse(readFileSync(new URL('../GistHub/ThemeSources/vscode-themes.json', import.meta.url), 'utf8'));
-function boot(saved, dark = true, blocked = false, explicitChoice = null) {
-    const storage = { theme: saved, 'gisthub:theme-choice': explicitChoice };
+function boot(saved, dark = true, blocked = false, explicitChoice = null, legacyRandomTheme = null) {
+    const storage = { theme: saved, 'gisthub:theme-choice': explicitChoice, 'gisthub:random-theme': legacyRandomTheme };
     const root = { dataset: {}, style: {}, classList: { add() {}, remove() {}, toggle(_, value) { this.dark = value; }, contains() { return this.dark; } } };
     const window = { matchMedia: () => ({ matches: dark }) };
     const context = { window, document: { documentElement: root, querySelector: () => ({ setAttribute(_, value) { root.chrome = value; } }) },
@@ -28,6 +28,12 @@ assert.equal(catalog.filter(theme => theme.id.startsWith('figma-') && theme.name
 assert.equal(boot(null, false).window.getGistHubTheme(), 'gitpulse-dark');
 assert.equal(boot(null, true).window.getGistHubTheme(), 'gitpulse-dark');
 const halloween = catalog.find(theme => theme.id === 'vscode-kobber-spooky-halloween-theme-halloween').id;
+for (const theme of ['kit-libraries-light', 'kit-libraries-dark', halloween]) {
+    const app = boot(theme, true, false, 'gitpulse-dark', 'true');
+    assert.equal(app.window.getGistHubTheme(), theme, 'Legacy random-theme preferences must retain the last displayed theme on startup');
+    assert.equal(app.saved(), theme);
+    assert.equal(boot(app.saved(), false, false, app.explicit(), 'true').window.getGistHubTheme(), theme, 'Theme must survive another refresh and system appearance change');
+}
 for (const systemDark of [false, true]) {
     const migrated = boot(halloween, systemDark);
     assert.equal(migrated.saved(), 'gitpulse-dark', 'Old automatic Halloween defaults must be reset');

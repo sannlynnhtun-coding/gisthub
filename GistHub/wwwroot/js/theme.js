@@ -63,17 +63,17 @@
     };
     let stored;
     let explicitChoice;
+    let legacyRandomTheme;
     try {
         stored = localStorage.getItem('theme');
         explicitChoice = localStorage.getItem('gisthub:theme-choice');
+        legacyRandomTheme = localStorage.getItem('gisthub:random-theme') === 'true';
     } catch { /* Use the system preference. */ }
-    // The earlier catalog saved its first entry automatically, without a user selection.
-    const legacyAutoDefault = stored === 'vscode-kobber-spooky-halloween-theme-halloween' && explicitChoice !== stored;
+    // The earlier catalog saved its first entry automatically. Preserve it if it came from the retired random-theme setting.
+    const legacyAutoDefault = stored === 'vscode-kobber-spooky-halloween-theme-halloween' && explicitChoice !== stored && !legacyRandomTheme;
     const initial = stored && Object.hasOwn(themes, stored) && !legacyAutoDefault ? stored : defaultTheme;
-    let startup = initial;
-    try { if (localStorage.getItem('gisthub:random-theme') === 'true') { const choices = catalog.filter(theme => theme.id !== initial); startup = choices[Math.floor(Math.random()*choices.length)]?.id || initial; } } catch { }
-    window.applyGistHubTheme(startup, false);
-    try { localStorage.setItem('theme', startup); } catch { /* Storage can be disabled. */ }
+    window.applyGistHubTheme(initial, false);
+    try { localStorage.setItem('theme', initial); } catch { /* Storage can be disabled. */ }
 })();
 
 

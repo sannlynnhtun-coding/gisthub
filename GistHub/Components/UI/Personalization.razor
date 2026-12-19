@@ -12,7 +12,6 @@
             <label>Theme<select value="@Theme" @onchange="e => ChooseTheme(e.Value?.ToString())">@foreach(var theme in Themes) { <option value="@theme.Id">@theme.Name</option> }</select></label>
             <div class="personalization-actions"><button type="button" class="btn btn-secondary btn-md" @onclick="Surprise">Surprise me</button><ThemeToggle /></div>
             @if (Recent.Count > 0) { <div><p class="personalization-label">Recently used</p><div class="personalization-actions">@foreach(var theme in Recent) { <button type="button" class="btn btn-sm" @onclick="() => ChooseTheme(theme.Id)">@theme.Name</button> }</div></div> }
-            <label><input type="checkbox" @bind="RandomTheme" @bind:after="SaveRandomTheme" /> Choose a new theme each time the app opens</label>
             <label>UI font<select @bind="UiFont" @bind:after="SaveUiFont">@foreach(var font in Fonts) { <option value="@font.Id">@font.Name</option> }</select></label>
             <label>Code font<select @bind="CodeFont" @bind:after="SaveCodeFont">@foreach(var font in CodeFonts) { <option value="@font.Id">@font.Name</option> }</select></label>
             <button type="button" class="btn btn-sm" @onclick="ResetFonts">Reset fonts</button>
@@ -32,7 +31,7 @@ console.log(greeting);
 @code {
     private DotNetObjectReference<Personalization>? Reference;
     private string? WatchId;
-    private bool Ready, RandomTheme;
+    private bool Ready;
     private string Query = "", Theme = "", UiFont = "", CodeFont = "", Message = "Changes save automatically in this browser.";
     private InputFile? Upload;
     private List<Choice> Themes = [], Recent = [], Fonts = [], CodeFonts = [];
@@ -49,7 +48,6 @@ console.log(greeting);
             UiFont = await JS.InvokeAsync<string>("getGistHubFont");
             CodeFont = await JS.InvokeAsync<string>("getGistHubCodeFont");
             Background = await JS.InvokeAsync<BackgroundSettings>("getGistHubBackground");
-            RandomTheme = await JS.InvokeAsync<string?>("localStorage.getItem", "gisthub:random-theme") == "true";
             Recent = await JS.InvokeAsync<List<Choice>>("getGistHubRecentThemes"); Ready = true;
             Reference = DotNetObjectReference.Create(this);
             WatchId = await JS.InvokeAsync<string>("watchGistHubPersonalization", Reference);
@@ -65,7 +63,6 @@ console.log(greeting);
     private async Task Run(Func<Task> action) { try { await action(); Message = "Saved in this browser."; } catch(JSException ex) { Message = ex.Message.Split('\n')[0]; } }
     private Task ChooseTheme(string? id) => Run(async () => { if(id is null) return; await JS.InvokeVoidAsync("applyGistHubTheme", id); Theme = id; Query = ""; Recent = await JS.InvokeAsync<List<Choice>>("getGistHubRecentThemes"); });
     private Task Surprise() { var choices = Themes.Where(t => t.Id != Theme).ToList(); return choices.Count > 0 ? ChooseTheme(choices[Random.Shared.Next(choices.Count)].Id) : Task.CompletedTask; }
-    private Task SaveRandomTheme() => Run(async () => await JS.InvokeVoidAsync("gistHubBackup.setPreference", "gisthub:random-theme", RandomTheme ? "true" : "false"));
     private Task SaveUiFont() => Run(async () => await JS.InvokeVoidAsync("applyGistHubFont", UiFont));
     private Task SaveCodeFont() => Run(async () => await JS.InvokeVoidAsync("applyGistHubCodeFont", CodeFont));
     private async Task ResetFonts() { UiFont = "plus-jakarta-sans"; CodeFont = "jetbrains-mono"; await SaveUiFont(); await SaveCodeFont(); }
