@@ -1,18 +1,19 @@
 /* Modern shares the portal drawer, keyboard controls and command panels. */
 .neo-main.modern-workspace {
     --portal-sidebar-width: 232px;
-    --rail: #181b32;
-    --rail-text: #d6daee;
-    --rail-active: #6051e8;
+    --rail: hsl(var(--background));
+    --rail-text: hsl(var(--foreground));
+    --rail-active: hsl(var(--primary));
     grid-template-rows: 66px minmax(0, 1fr);
 }
 :root[data-interface-style] main.modern-workspace > .workspace-ribbon.portal-sidebar {
     background: var(--rail) !important;
     color: var(--rail-text);
     border: 0 !important;
+    border-inline-end: 1px solid hsl(var(--border)) !important;
     padding-block: 10px;
     padding-inline: 14px;
-    scrollbar-color: #3b405f transparent;
+    scrollbar-color: hsl(var(--muted-foreground) / .5) transparent;
     scrollbar-gutter: stable;
 }
 .modern-workspace .portal-sidebar-heading {
@@ -28,7 +29,7 @@
     border: none;
 }
 .modern-workspace .portal-sidebar-brand {
-    color: #fff;
+    color: var(--rail-text);
     font-size: 21px;
     font-weight: 700;
     letter-spacing: -.7px;
@@ -37,14 +38,15 @@
     width: 34px;
     height: 34px;
     padding: 6px;
-    background: linear-gradient(140deg,#9e96ff,#5845e5);
+    background: var(--rail-active);
+    color: hsl(var(--primary-foreground));
     border-radius: 10px;
 }
 .modern-workspace .portal-sidebar .portal-sidebar-collapse { color: var(--rail-text); }
-.modern-workspace .portal-sidebar .portal-sidebar-collapse:hover { background: #303555; }
+.modern-workspace .portal-sidebar .portal-sidebar-collapse:hover { background: hsl(var(--muted)); }
 .modern-workspace .workspace-ribbon .workspace-tabs { gap: 2px; }
 .modern-label {
-    color: #a5accb;
+    color: hsl(var(--muted-foreground));
     font-size: 10.5px;
     font-weight: 650;
     text-transform: uppercase;
@@ -79,20 +81,21 @@
 }
 .modern-workspace .workspace-ribbon .workspace-tabs > button { white-space: normal; }
 .modern-workspace .workspace-ribbon .workspace-tabs > * { scroll-margin-top: 54px; }
-:root[data-interface-style] .modern-workspace .workspace-ribbon .workspace-tabs > button:is(:hover,[aria-expanded=true]),
-.modern-workspace .modern-item > a:hover { background: #292e4c !important; color: white !important; }
-.modern-workspace .modern-item > a[aria-current=page] { background: var(--rail-active) !important; color: white !important; }
+:root[data-interface-style][data-theme] .neo-main.modern-workspace .workspace-ribbon .workspace-tabs > button:is(:hover,[aria-expanded=true]),
+.modern-workspace .modern-item > a:hover { background: hsl(var(--muted)) !important; color: var(--rail-text) !important; }
+.modern-workspace .modern-item > a[aria-current=page] { background: var(--rail-active) !important; color: hsl(var(--primary-foreground)) !important; }
 .modern-workspace .modern-item > button {
     position: absolute;
     inset-inline-end: 4px;
     min-width: 30px;
     min-height: 30px;
     opacity: 0;
-    color: white;
+    color: var(--rail-text);
     font-size: 16px;
 }
 .modern-item:is(:hover,:focus-within) > button, .modern-item > button[aria-pressed=true] { opacity: 1; }
-.modern-workspace .modern-item > button:hover { background: #ffffff22; border-radius: 6px; }
+.modern-workspace .modern-item > a[aria-current=page] + button { color: hsl(var(--primary-foreground)); }
+.modern-workspace .modern-item > button:hover { background: color-mix(in srgb, currentColor 12%, transparent); border-radius: 6px; }
 .modern-workspace .portal-submenu:not([hidden]) {
     margin: 2px 0 6px;
     padding: 6px;
@@ -101,7 +104,7 @@
     color: hsl(var(--foreground));
     border-radius: 10px;
 }
-.modern-workspace .portal-sidebar :is(button,a):focus-visible { outline: 2px solid #c4c0ff !important; }
+.modern-workspace .portal-sidebar :is(button,a):focus-visible { outline: 2px solid hsl(var(--ring)) !important; }
 :root[data-interface-style] .neo-main.modern-workspace > header.neo-topbar.excel-topbar {
     height: 66px;
     background: hsl(var(--card)) !important;
